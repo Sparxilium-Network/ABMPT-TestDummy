@@ -86,9 +86,11 @@ tool_timeout_sec = 180
 
 不想在本機安裝 Node.js 時，可以改用 Docker 映像檔。AI 用戶端一樣是透過 stdio 和它溝通，只是把 `node dist/main.js` 換成 `docker run -i --rm`，容器同樣不開任何連接埠。
 
-建置映像檔（在專案根目錄）：
+建置映像檔（在專案根目錄，三種方式擇一）：
 
 ```sh
+./setup.sh --docker
+.\setup.ps1 -Docker
 docker build -t abmbt-testdummy .
 ```
 

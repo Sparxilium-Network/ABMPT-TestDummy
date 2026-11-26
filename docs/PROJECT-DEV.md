@@ -29,6 +29,8 @@ AI 用戶端 ──stdio（JSON-RPC）──► McpServer（@modelcontextprotoco
 | `src/` | 程式碼（見下表） |
 | `src/test/` | 單元測試（`node:test`） |
 | `scripts/smoke.mjs` | MCP 端到端 smoke test：以 stdio 啟動 `dist/main.js`（或 `SMOKE_CMD` 指定的指令），依序呼叫 `CALLS` 環境變數中的工具 |
+| `setup.sh`、`setup.ps1` | 安裝腳本：檢查 Node.js／Docker、`npm ci`、建置、測試，印出 MCP 設定範例；兩支腳本的選項與行為要保持一致 |
+| `.gitattributes` | 讓 `*.sh` 一律以 LF 換行 |
 | `Dockerfile`、`.dockerignore` | Docker 映像檔：建置階段編譯並跑單元測試，執行階段只含正式相依與 `dist/` |
 | `scripts/licenses.mjs` | 從 `package-lock.json` 產生第三方授權清單，並檢查授權允許清單 |
 | `licenses/THIRD_PARTY_LICENSES.md` | 產生出來的第三方授權清單與授權全文（不要手動修改） |
@@ -66,6 +68,12 @@ $env:CALLS='[["bot-status",{}],["run-command",{"command":"/help"}]]'; node scrip
 ```powershell
 $env:SMOKE_CMD='["docker","run","-i","--rm","abmbt-testdummy:dev"]'; $env:CALLS='[["bot-status",{}]]'; node scripts/smoke.mjs --host <主機> --port <遊戲埠> --username TestDummy_9
 ```
+
+安裝腳本的注意事項：
+
+- 只做安裝與建置，不修改 `.mcp.json` 或任何用戶端設定；設定只印到畫面上，讓使用者自己貼。
+- `setup.ps1` 要相容 Windows PowerShell 5.1：不用三元運算子、`&&`；檔案存成 UTF-8 **含 BOM**，否則 5.1 會把中文讀成亂碼；傳給原生程式的引數不要含雙引號（5.1 會吃掉）。
+- 印進 JSON 的值要先驗證：`setup.sh` 擋掉引號、反斜線與空白，`setup.ps1` 用 `ConvertTo-Json` 產生。
 
 Docker 映像檔的注意事項：
 

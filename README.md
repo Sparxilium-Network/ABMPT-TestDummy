@@ -18,11 +18,20 @@
 ```sh
 git clone <repo> ABMBT-TestDummy
 cd ABMBT-TestDummy
-npm install
-npm run build
+./setup.sh            # Windows：.\setup.ps1
 ```
 
-升級：先執行 `git pull`，再執行 `npm install && npm run build`，然後重新載入 AI 用戶端的 MCP server。
+安裝腳本會執行 `npm ci`、建置與單元測試，最後印出可以貼進 AI 用戶端的 MCP 設定。它不會修改任何設定檔。常用選項：
+
+| setup.sh | setup.ps1 | 說明 |
+|---|---|---|
+| `--docker` | `-Docker` | 改成建置 Docker 映像檔，不需要在本機安裝 Node.js |
+| `--host`、`--port`、`--username` | `-HostName`、`-Port`、`-Username` | 填進設定範例的伺服器位址、遊戲埠、機器人名稱 |
+| `--skip-tests` | `-SkipTests` | 不執行單元測試 |
+
+不想用腳本時，手動執行 `npm ci && npm run build` 也可以。
+
+升級：先執行 `git pull`，再重新執行安裝腳本，然後重新載入 AI 用戶端的 MCP server。
 
 詳細步驟：
 
@@ -42,7 +51,7 @@ node dist/main.js --host <伺服器位址> --port <遊戲埠> --username TestDum
 也可以用 Docker 執行，不需要在本機安裝 Node.js：
 
 ```sh
-docker build -t abmbt-testdummy .
+./setup.sh --docker   # 或 docker build -t abmbt-testdummy .
 docker run -i --rm abmbt-testdummy --host <伺服器位址> --port <遊戲埠> --username TestDummy_1
 ```
 
