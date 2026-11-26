@@ -8,6 +8,10 @@ ABMBT-TestDummy 本身以 GNU Affero General Public License v3.0 或更新版本
 
 所有正式相依套件（不含開發用套件）的版本、授權、repository 和授權全文，都列在 [`licenses/THIRD_PARTY_LICENSES.md`](licenses/THIRD_PARTY_LICENSES.md)。這個檔案由 `scripts/licenses.mjs` 從 `package-lock.json` 產生；`npm run licenses:check` 會檢查兩件事：每個套件的授權都在允許清單內（MIT、ISC、BSD-2-Clause、BSD-3-Clause、Apache-2.0、0BSD、CC0-1.0，都與 AGPL v3 相容），以及檔案是否已跟上目前的 `package-lock.json`。
 
+### Docker 映像檔
+
+專案也提供 `Dockerfile`，讓使用者自己建置映像檔。建好的映像檔裡包含 Node.js 執行環境（官方 `node` Alpine 映像檔）、Alpine Linux 的系統套件，以及上述的 npm 正式相依套件；把映像檔散布給他人時，就等於一併散布了這些第三方元件。映像檔內的 `/app` 附有本專案的 `LICENSE`、本檔案與 `licenses/`。Node.js 與 Alpine 套件的授權，請參考 Node.js 官方映像檔與 Alpine Linux 的說明。本專案目前不發布預先建好的映像檔。
+
 ## Mineflayer 與 PrismarineJS
 
 機器人的功能建立在 [PrismarineJS](https://github.com/PrismarineJS) 的 [mineflayer](https://github.com/PrismarineJS/mineflayer)、minecraft-protocol、prismarine-chat、prismarine-nbt、minecraft-data 等套件上，這些套件大多以 MIT 授權。本專案只透過 npm 使用它們，沒有複製或修改它們的原始碼。

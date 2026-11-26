@@ -1,6 +1,6 @@
 # ABMBT-TestDummy
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`a499f0e`
+> 最後修改：2026-11-27 ｜ 基於 commit：`59f11ac`
 
 > [!WARNING]
 > **請勿用於生產環境。** 本專案是開發時使用的測試工具。機器人以離線模式（`online-mode=false`）登入，不做任何帳號驗證；AI 可以用機器人的身分執行它權限內的任何指令。請只連線到開發用的測試伺服器。
@@ -38,6 +38,15 @@ node dist/main.js --host <伺服器位址> --port <遊戲埠> --username TestDum
 ```
 
 需要多個機器人時，用不同的 `--username` 各啟動一個程序。
+
+也可以用 Docker 執行，不需要在本機安裝 Node.js：
+
+```sh
+docker build -t abmbt-testdummy .
+docker run -i --rm abmbt-testdummy --host <伺服器位址> --port <遊戲埠> --username TestDummy_1
+```
+
+用戶端設定與注意事項見 [設定 AI 用戶端](docs/CLIENT-SETUP.md#使用-docker)。
 
 ## 授權
 

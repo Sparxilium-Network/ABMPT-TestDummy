@@ -1,6 +1,6 @@
 # 設定 AI 用戶端
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`133b3ee`
+> 最後修改：2026-11-27 ｜ 基於 commit：`59f11ac`
 
 相關文件：[MCP 工具一覽](MCP-TOOLS.md)、[開發說明](PROJECT-DEV.md)。
 
@@ -81,6 +81,43 @@ tool_timeout_sec = 180
   }
 }
 ```
+
+## 使用 Docker
+
+不想在本機安裝 Node.js 時，可以改用 Docker 映像檔。AI 用戶端一樣是透過 stdio 和它溝通，只是把 `node dist/main.js` 換成 `docker run -i --rm`，容器同樣不開任何連接埠。
+
+建置映像檔（在專案根目錄）：
+
+```sh
+docker build -t abmbt-testdummy .
+```
+
+建置時會順便執行單元測試；執行階段的映像檔只有正式相依套件和編譯結果，以非 root 的 `node` 使用者執行。
+
+Claude Code 的 `.mcp.json`：
+
+```json
+{
+  "mcpServers": {
+    "testdummy-1": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "--name", "testdummy-1", "abmbt-testdummy", "--host", "<主機>", "--port", "<遊戲埠>", "--username", "TestDummy_1"]
+    }
+  }
+}
+```
+
+Codex CLI、Gemini CLI 也一樣：`command` 改成 `docker`，`args` 前面加上 `run -i --rm abmbt-testdummy`，後面接原本的啟動參數。
+
+注意事項：
+
+- 一定要加 `-i`（保持 stdin 開啟），但不要加 `-t`；TTY 會破壞 JSON-RPC 的輸出。
+- `--host` 是從容器裡看到的位址。測試伺服器跑在同一台電腦上時，不能用 `localhost`，要改用 `host.docker.internal`（Docker Desktop 內建；Linux 需要另外加上 `--add-host=host.docker.internal:host-gateway`）。
+- `--name` 可以省略。加上時，同名的容器不能同時存在；上一次的容器沒有正常結束時，要先 `docker rm -f testdummy-1`。
+- 用戶端結束時會關閉 stdin，容器隨之結束並自動刪除（`--rm`）。`docker stop` 送出的 SIGTERM 也會讓機器人正常離線。
+- 映像檔約 900 MB，大部分是 `minecraft-data` 收錄的各版本遊戲資料。
+
+更新程式：`git pull` 後重新執行 `docker build`，再重新載入 MCP server。
 
 ## 更新程式後
 

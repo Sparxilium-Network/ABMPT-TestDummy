@@ -8,9 +8,14 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
+// SMOKE_CMD（JSON 陣列）可以換掉啟動指令，例如測試 Docker 映像檔：
+//   SMOKE_CMD='["docker","run","-i","--rm","abmbt-testdummy:dev"]'
+const [command, ...baseArgs] = process.env.SMOKE_CMD
+  ? JSON.parse(process.env.SMOKE_CMD)
+  : [process.execPath, 'dist/main.js'];
 const transport = new StdioClientTransport({
-  command: process.execPath,
-  args: ['dist/main.js', ...process.argv.slice(2)],
+  command,
+  args: [...baseArgs, ...process.argv.slice(2)],
   stderr: 'pipe',
 });
 let stderr = '';

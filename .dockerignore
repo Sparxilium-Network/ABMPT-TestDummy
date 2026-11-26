@@ -1,0 +1,17 @@
+# 只把建置需要的檔案送進 build context
+node_modules/
+dist/
+*.log
+.git/
+.idea/
+.vscode/
+.cowork/
+docs/
+scripts/
+
+# 本機設定與 agent 目錄，可能含 token
+.mcp.json
+.env*
+.claude/
+.codex/
+.gemini/

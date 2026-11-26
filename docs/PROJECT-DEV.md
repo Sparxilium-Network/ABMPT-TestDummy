@@ -1,6 +1,6 @@
 # 開發說明
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`a499f0e`
+> 最後修改：2026-11-27 ｜ 基於 commit：`59f11ac`
 
 相關文件：[設定 AI 用戶端](CLIENT-SETUP.md)、[MCP 工具一覽](MCP-TOOLS.md)。新增或修改工具時，要同步更新 MCP-TOOLS.md。
 
@@ -28,7 +28,8 @@ AI 用戶端 ──stdio（JSON-RPC）──► McpServer（@modelcontextprotoco
 |---|---|
 | `src/` | 程式碼（見下表） |
 | `src/test/` | 單元測試（`node:test`） |
-| `scripts/smoke.mjs` | MCP 端到端 smoke test：以 stdio 啟動 `dist/main.js`，依序呼叫 `CALLS` 環境變數中的工具 |
+| `scripts/smoke.mjs` | MCP 端到端 smoke test：以 stdio 啟動 `dist/main.js`（或 `SMOKE_CMD` 指定的指令），依序呼叫 `CALLS` 環境變數中的工具 |
+| `Dockerfile`、`.dockerignore` | Docker 映像檔：建置階段編譯並跑單元測試，執行階段只含正式相依與 `dist/` |
 | `scripts/licenses.mjs` | 從 `package-lock.json` 產生第三方授權清單，並檢查授權允許清單 |
 | `licenses/THIRD_PARTY_LICENSES.md` | 產生出來的第三方授權清單與授權全文（不要手動修改） |
 | `THIRD_PARTY_NOTICES.md` | 手寫的第三方聲明：發布形式、需要特別說明的套件、設計參考、商標 |
@@ -60,6 +61,18 @@ smoke test（需要先 build）：
 $env:CALLS='[["bot-status",{}],["run-command",{"command":"/help"}]]'; node scripts/smoke.mjs --host <主機> --port <遊戲埠> --username TestDummy_9
 ```
 
+測試 Docker 映像檔（先 `docker build -t abmbt-testdummy:dev .`）：
+
+```powershell
+$env:SMOKE_CMD='["docker","run","-i","--rm","abmbt-testdummy:dev"]'; $env:CALLS='[["bot-status",{}]]'; node scripts/smoke.mjs --host <主機> --port <遊戲埠> --username TestDummy_9
+```
+
+Docker 映像檔的注意事項：
+
+- 執行階段用 `npm ci --omit=dev --ignore-scripts` 安裝，`dist/test/` 不放進去。
+- 映像檔會連同 `node_modules` 一起散布，所以 `LICENSE`、`THIRD_PARTY_NOTICES.md`、`licenses/` 都要複製進去（見下方「授權」）。
+- 以 `node` 使用者執行，不要改回 root。`main.ts` 會處理 SIGTERM，`docker stop` 不需要等逾時。
+
 ## 授權
 
 - 本專案以 `AGPL-3.0-or-later` 授權，`package.json` 的 `license` 欄位也是這個值。
@@ -72,6 +85,7 @@ $env:CALLS='[["bot-status",{}],["run-command",{"command":"/help"}]]'; node scrip
   ```
 
 - 允許的授權定義在 `scripts/licenses.mjs` 的 `ALLOWED`，都與 AGPL v3 相容。授權不在清單內的套件，要先人工審查：確認相容時加進 `EXCEPTIONS` 並附上說明，同時更新 `THIRD_PARTY_NOTICES.md`；不相容就不能使用。
+- Docker 映像檔和原始碼不同，裡面包含 Node.js 執行環境、Alpine 套件和 `node_modules`，散布映像檔就等於重新散布這些第三方元件。映像檔裡要保留 `LICENSE`、`THIRD_PARTY_NOTICES.md`、`licenses/`，並以 OCI label 標明授權與原始碼位置。要公開發布映像檔前，先確認 Node.js 與基底映像檔的授權義務。
 - 參考其他專案的設計時，不要直接複製程式碼。如果真的需要引入第三方程式碼，要保留原本的版權與授權聲明，並記錄在 `THIRD_PARTY_NOTICES.md`。
 
 ## 訊息來源
