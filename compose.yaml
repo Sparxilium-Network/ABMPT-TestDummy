@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # ABMBT-TestDummy 中央服務：AI 透過 http://<主機>:<ABMBT_PORT>/mcp 建立與操作機器人。
-# 設定放在同目錄的 .env（由 setup.sh --service / setup.ps1 -Service 產生，參考 .env.example）。
+# 設定放在同目錄的 .env（由 setup.sh / setup.ps1 產生，參考 .env.example）。
 #
 #   docker compose up -d --build   # 建置並啟動
 #   docker compose logs -f         # 查看 log

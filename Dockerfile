@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # ABMBT-TestDummy：以 MCP 提供的 Minecraft 測試機器人。
-# 用法：
-#   stdio：docker run -i --rm abmbt-testdummy [--host <伺服器> --port <遊戲埠> --username TestDummy_1]
-#   常駐服務：見 compose.yaml（--http，需要 ABMBT_TOKEN）
+# 以 compose.yaml 部署成中央服務（--http，需要 ABMBT_TOKEN）；用 setup.sh／setup.ps1 啟動。
 
 ARG NODE_VERSION=26-alpine
 

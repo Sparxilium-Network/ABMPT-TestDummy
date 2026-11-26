@@ -17,10 +17,11 @@
 - `--listen` 預設 `127.0.0.1:3308`；compose 內用 `0.0.0.0:3308`，對外綁定由 `.env` 的 `ABMBT_BIND` 控制。
 - stdio 相容：`--host` 改為選填；有給時啟動即建立一個機器人，舊的 `.mcp.json` 設定照常可用。只有一個機器人時 `bot` 可省略。
 - AGPL §13：MCP `instructions` 附原始碼網址。
-- setup `--service`：`.env` 不存在才建立（token 由 OS 亂數產生，不印出），`docker compose up -d --build`，等 `/health`。
+- 這個分支只做中央服務（使用者決定）：`setup.sh`／`setup.ps1` 沒有模式參數，只部署 Compose 服務；使用者文件不再介紹 stdio 與 `docker run -i`。stdio 程式碼保留給開發／smoke test 用。
+- setup：`.env` 不存在才建立（token 由 OS 亂數產生，不印出），`docker compose up -d --build`，等 `/health`。
 
 實測（testdummy 實例，Folia 26.2 + Via）：
 - stdio 無 `--host`：bot-create 兩個機器人、未指定 bot 時的錯誤訊息、重名（不分大小寫）拒絕、連不上時自動移除、bot-remove。
 - HTTP（compose，綁 127.0.0.1）：無 token 401、`/health`、bot-create + run-command、第二個 MCP 連線看得到同一個機器人、閒置 1 分鐘後被回收。
-- setup.sh／setup.ps1（5.1）的 `--service` 都能產生 `.env`（64 字元 hex、無 BOM、LF）；已存在時不覆寫。
+- setup.sh／setup.ps1（5.1）都能產生 `.env`（64 字元 hex、無 BOM、LF）；已存在時不覆寫。
 - 測試用的 `.env` 已刪除，服務已 `docker compose down`。

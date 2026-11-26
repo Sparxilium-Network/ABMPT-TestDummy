@@ -21,8 +21,8 @@ AI 用戶端 ──stdio 或 HTTP（JSON-RPC）──► McpServer（@modelconte
                               MessageLog（環形緩衝，id 游標，waitFor）
 ```
 
-- **stdio 模式**：先連上 stdio transport；有 `--host` 時建立一個初始機器人。stdin 關閉時（用戶端結束）讓所有機器人離線，然後結束程序。stdout 只給 MCP 的 JSON-RPC 使用。`stdio-guard.ts` 會把所有 `console.*` 導向 stderr，必須是第一個 import；要輸出 log 請用 `Logger`，不要直接寫 `process.stdout`。
-- **HTTP 模式**（`--http`）：`http-server.ts` 在 `/mcp` 提供 Streamable HTTP。採**無 session** 模式：每個 POST 都建立新的 `McpServer` 與 transport，請求結束就關閉；機器人存在共用的 `BotRegistry` 裡，不屬於任何 MCP session，所以 AI 重新連線後還能操作原本的機器人。驗證方式是比對 `Authorization: Bearer` 與環境變數 `ABMBT_TOKEN`（雜湊後用 `timingSafeEqual`），token 不會寫進 log。
+- **HTTP 模式**是正式的部署方式（見下一點）；**stdio 模式**只留給開發與除錯（smoke test、在本機直接接 AI 用戶端），使用者文件不介紹。stdio 模式先連上 stdio transport；有 `--host` 時建立一個初始機器人。stdin 關閉時（用戶端結束）讓所有機器人離線，然後結束程序。stdout 只給 MCP 的 JSON-RPC 使用。`stdio-guard.ts` 會把所有 `console.*` 導向 stderr，必須是第一個 import；要輸出 log 請用 `Logger`，不要直接寫 `process.stdout`。
+- **HTTP 模式**（`--http`，compose 以此啟動）：`http-server.ts` 在 `/mcp` 提供 Streamable HTTP。採**無 session** 模式：每個 POST 都建立新的 `McpServer` 與 transport，請求結束就關閉；機器人存在共用的 `BotRegistry` 裡，不屬於任何 MCP session，所以 AI 重新連線後還能操作原本的機器人。驗證方式是比對 `Authorization: Bearer` 與環境變數 `ABMBT_TOKEN`（雜湊後用 `timingSafeEqual`），token 不會寫進 log。
 - 不處理任何帳號憑證（固定使用 `auth: 'offline'`）。
 - 機器人用名稱識別（不分大小寫）；同一個程序裡名稱不能重複，因為同名的離線帳號連到同一台伺服器會互踢。
 
@@ -33,8 +33,8 @@ AI 用戶端 ──stdio 或 HTTP（JSON-RPC）──► McpServer（@modelconte
 | `src/` | 程式碼（見下表） |
 | `src/test/` | 單元測試（`node:test`） |
 | `scripts/smoke.mjs` | MCP 端到端 smoke test：以 stdio 啟動 `dist/main.js`（或 `SMOKE_CMD` 指定的指令），或以 `SMOKE_URL` 連到 HTTP 服務，依序呼叫 `CALLS` 環境變數中的工具 |
-| `setup.sh`、`setup.ps1` | 安裝腳本：stdio（Node.js 或 Docker 映像檔）或中央服務（產生 `.env`、`docker compose up`），最後印出 MCP 設定範例；兩支腳本的選項與行為要保持一致 |
-| `.gitattributes` | 讓 `*.sh` 一律以 LF 換行 |
+| `setup.sh`、`setup.ps1` | 部署腳本：產生 `.env`（不存在時）、`docker compose up -d --build`、等待就緒，最後印出 MCP 設定範例；兩支腳本的行為要保持一致 |
+| `.gitattributes` | 讓 `*.sh`、`compose.yaml`、`.env.example` 一律以 LF 換行 |
 | `compose.yaml`、`.env.example` | 中央服務的 Docker Compose 設定；實際設定在 `.env`（含 token，不進版本控制） |
 | `Dockerfile`、`.dockerignore` | Docker 映像檔：建置階段編譯並跑單元測試，執行階段只含正式相依與 `dist/` |
 | `scripts/licenses.mjs` | 從 `package-lock.json` 產生第三方授權清單，並檢查授權允許清單 |
@@ -64,29 +64,23 @@ npm run build   # tsc 編譯到 dist/
 npm test        # 執行 dist/test/ 下的單元測試（需要先 build）
 ```
 
-smoke test（需要先 build）：
+smoke test（需要先 build；以 stdio 直接啟動 `dist/main.js`）：
 
 ```powershell
 $env:CALLS='[["bot-status",{}],["run-command",{"command":"/help"}]]'; node scripts/smoke.mjs --host <主機> --port <遊戲埠> --username TestDummy_9
 ```
 
-測試 Docker 映像檔（先 `docker build -t abmbt-testdummy:dev .`）：
+部署腳本的注意事項：
 
-```powershell
-$env:SMOKE_CMD='["docker","run","-i","--rm","abmbt-testdummy:dev"]'; $env:CALLS='[["bot-status",{}]]'; node scripts/smoke.mjs --host <主機> --port <遊戲埠> --username TestDummy_9
-```
-
-安裝腳本的注意事項：
-
-- 只做安裝與建置，不修改 `.mcp.json` 或任何用戶端設定；設定只印到畫面上，讓使用者自己貼。
+- 只做部署，不修改 `.mcp.json` 或任何用戶端設定；設定只印到畫面上，讓使用者自己貼。
 - `setup.ps1` 要相容 Windows PowerShell 5.1：不用三元運算子、`&&`；檔案存成 UTF-8 **含 BOM**，否則 5.1 會把中文讀成亂碼；傳給原生程式的引數不要含雙引號（5.1 會吃掉）。
-- 印進 JSON 的值要先驗證：`setup.sh` 擋掉引號、反斜線與空白，`setup.ps1` 用 `ConvertTo-Json` 產生。
-- `--service`：`.env` 已存在就不覆寫。token 用作業系統的亂數產生（`/dev/urandom`、`RandomNumberGenerator`），只寫進 `.env`（`setup.sh` 以 `umask 077` 建立），不印到畫面上。`setup.ps1` 寫 `.env` 時用不含 BOM 的 UTF-8 與 LF 換行。讀 `.env` 時只解析 `KEY=value`，不 `source` 它。
+- `setup.ps1` 用 `ConvertTo-Json` 產生 JSON；5.1 會把角括號跳脫，輸出前要還原（`ConvertTo-JsonText`）。
+- `.env` 已存在就不覆寫。token 用作業系統的亂數產生（`/dev/urandom`、`RandomNumberGenerator`），只寫進 `.env`（`setup.sh` 以 `umask 077` 建立），不印到畫面上。`setup.ps1` 寫 `.env` 時用不含 BOM 的 UTF-8 與 LF 換行。讀 `.env` 時只解析 `KEY=value`，不 `source` 它。
 
 測試中央服務（只綁本機，閒置時間縮短成 1 分鐘；shell 的環境變數優先於 `.env`）：
 
 ```sh
-ABMBT_BIND=127.0.0.1 ABMBT_IDLE_TIMEOUT=1 ./setup.sh --service
+ABMBT_BIND=127.0.0.1 ABMBT_IDLE_TIMEOUT=1 ./setup.sh
 export ABMBT_TOKEN=$(sed -n 's/^ABMBT_TOKEN=//p' .env)
 SMOKE_URL=http://127.0.0.1:3308/mcp CALLS='[["bot-list",{}]]' node scripts/smoke.mjs
 docker compose down
