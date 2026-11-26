@@ -1,6 +1,6 @@
 # 開發說明
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`133b3ee`
+> 最後修改：2026-11-27 ｜ 基於 commit：`a499f0e`
 
 相關文件：[設定 AI 用戶端](CLIENT-SETUP.md)、[MCP 工具一覽](MCP-TOOLS.md)。新增或修改工具時，要同步更新 MCP-TOOLS.md。
 
@@ -29,6 +29,9 @@ AI 用戶端 ──stdio（JSON-RPC）──► McpServer（@modelcontextprotoco
 | `src/` | 程式碼（見下表） |
 | `src/test/` | 單元測試（`node:test`） |
 | `scripts/smoke.mjs` | MCP 端到端 smoke test：以 stdio 啟動 `dist/main.js`，依序呼叫 `CALLS` 環境變數中的工具 |
+| `scripts/licenses.mjs` | 從 `package-lock.json` 產生第三方授權清單，並檢查授權允許清單 |
+| `licenses/THIRD_PARTY_LICENSES.md` | 產生出來的第三方授權清單與授權全文（不要手動修改） |
+| `THIRD_PARTY_NOTICES.md` | 手寫的第三方聲明：發布形式、需要特別說明的套件、設計參考、商標 |
 | `dist/` | 編譯輸出（不進版本控制） |
 
 ## 模組
@@ -56,6 +59,20 @@ smoke test（需要先 build）：
 ```powershell
 $env:CALLS='[["bot-status",{}],["run-command",{"command":"/help"}]]'; node scripts/smoke.mjs --host <主機> --port <遊戲埠> --username TestDummy_9
 ```
+
+## 授權
+
+- 本專案以 `AGPL-3.0-or-later` 授權，`package.json` 的 `license` 欄位也是這個值。
+- 每個原始碼檔案的開頭都要有 `// SPDX-License-Identifier: AGPL-3.0-or-later`；有 shebang 的檔案，放在 shebang 的下一行。
+- 新增、移除或升級相依套件（只要 `package-lock.json` 有變動）後，執行：
+
+  ```sh
+  npm run licenses         # 重新產生 licenses/THIRD_PARTY_LICENSES.md
+  npm run licenses:check   # 檢查授權允許清單，以及檔案是否已更新
+  ```
+
+- 允許的授權定義在 `scripts/licenses.mjs` 的 `ALLOWED`，都與 AGPL v3 相容。授權不在清單內的套件，要先人工審查：確認相容時加進 `EXCEPTIONS` 並附上說明，同時更新 `THIRD_PARTY_NOTICES.md`；不相容就不能使用。
+- 參考其他專案的設計時，不要直接複製程式碼。如果真的需要引入第三方程式碼，要保留原本的版權與授權聲明，並記錄在 `THIRD_PARTY_NOTICES.md`。
 
 ## 訊息來源
 

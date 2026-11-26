@@ -1,6 +1,6 @@
 # ABMBT-TestDummy
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`133b3ee`
+> 最後修改：2026-11-27 ｜ 基於 commit：`a499f0e`
 
 > [!WARNING]
 > **請勿用於生產環境。** 本專案是開發時使用的測試工具。機器人以離線模式（`online-mode=false`）登入，不做任何帳號驗證；AI 可以用機器人的身分執行它權限內的任何指令。請只連線到開發用的測試伺服器。
@@ -41,4 +41,6 @@ node dist/main.js --host <伺服器位址> --port <遊戲埠> --username TestDum
 
 ## 授權
 
-AGPL-3.0，見 [LICENSE](LICENSE)。
+本專案以 GNU AGPL v3.0 或更新版本（`AGPL-3.0-or-later`）授權，全文見 [`LICENSE`](LICENSE)。第三方授權見 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 與 [`licenses/`](licenses/THIRD_PARTY_LICENSES.md)。
+
+Minecraft 是 Mojang Studios / Microsoft 的商標。本專案不是官方的 Minecraft 產品，與 Mojang 及 Microsoft 沒有任何關聯。

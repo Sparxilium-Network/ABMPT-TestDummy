@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // MCP smoke test: starts dist/main.js over stdio, lists tools and runs the
 // tool calls given in the CALLS env var (JSON array of [name, args]).
 //

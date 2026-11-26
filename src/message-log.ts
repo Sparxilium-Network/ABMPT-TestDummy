@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 export const MESSAGE_TYPES = ['chat', 'system', 'actionbar', 'title', 'subtitle', 'event'] as const;
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 

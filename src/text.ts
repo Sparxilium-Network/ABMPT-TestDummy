@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { createRequire } from 'node:module';
 import type { Bot } from 'mineflayer';
 
