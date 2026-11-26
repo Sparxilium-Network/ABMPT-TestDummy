@@ -22,7 +22,8 @@ const { tools } = await client.listTools();
 console.log('TOOLS', tools.map((t) => t.name).join(', '));
 
 for (const [name, args] of JSON.parse(process.env.CALLS ?? '[]')) {
-  const r = await client.callTool({ name, arguments: args });
+  // Longer than the SDK's 60 s default so long waits (wait-for-message up to 120 s) can finish.
+  const r = await client.callTool({ name, arguments: args }, undefined, { timeout: 180_000 });
   console.log(`--- ${name} ${JSON.stringify(args)} isError=${Boolean(r.isError)}`);
   console.log(r.content.map((c) => c.text).join('\n'));
 }
