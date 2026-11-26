@@ -2,6 +2,9 @@ node_modules/
 dist/
 *.log
 
+# 本機 MCP 設定，可能含 token
+.mcp.json
+
 # Agent 專屬目錄（由使用者自行決定是否追蹤）
 .claude/
 .codex/
