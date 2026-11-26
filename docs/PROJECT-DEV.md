@@ -1,6 +1,6 @@
 # 開發說明
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`be46d1c`
+> 最後修改：2026-11-27 ｜ 基於 commit：`14d40f8`
 
 相關文件：[設定 AI 用戶端](CLIENT-SETUP.md)、[MCP 工具一覽](MCP-TOOLS.md)。新增或修改工具時，要同步更新 MCP-TOOLS.md。
 
@@ -34,9 +34,8 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 | `src/` | 程式碼（見下表） |
 | `src/test/` | 單元測試（`node:test`） |
 | `scripts/smoke.mjs` | MCP 端到端 smoke test：以 HTTP 連到執行中的服務（token 取自 `ABMBT_TOKEN`），依序呼叫 `CALLS` 環境變數中的工具 |
-| `setup.sh`、`setup.ps1` | 部署腳本：產生 `.env`（不存在時）、`docker compose up -d --build`、等待就緒，最後印出 MCP 設定範例；兩支腳本的行為要保持一致 |
-| `.gitattributes` | 讓 `*.sh`、`compose.yaml`、`.env.example` 一律以 LF 換行 |
-| `compose.yaml`、`.env.example` | 中央服務的 Docker Compose 設定；實際設定在 `.env`（含 token，不進版本控制） |
+| `deploy/` | 部署目錄：`docker-compose.yml`、`setup.sh`（Linux／macOS）、`setup.ps1`（Windows）、`config/config.conf.example`；setup 產生的 `config/config.conf` 與 `secrets/token` 不進版本控制，也不進 build context（`.dockerignore`）。見 [DEPLOY.md](DEPLOY.md) |
+| `.gitattributes` | 讓 `*.sh`、`deploy/docker-compose.yml`、`deploy/config/*.example` 一律以 LF 換行 |
 | `Dockerfile`、`.dockerignore` | Docker 映像檔：建置階段編譯並跑單元測試，執行階段只含正式相依與 `dist/` |
 | `scripts/licenses.mjs` | 從 `package-lock.json` 產生第三方授權清單，並檢查授權允許清單 |
 | `licenses/THIRD_PARTY_LICENSES.md` | 產生出來的第三方授權清單與授權全文（不要手動修改） |
@@ -50,7 +49,7 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 | `src/main.ts` | 進入點：解析參數、建立 `BotRegistry`、啟動 HTTP 服務、處理關閉（SIGTERM）；MCP `instructions`（含原始碼位置） |
 | `src/bot-registry.ts` | 多個機器人的建立、依名稱查找、移除、數量上限、閒置回收 |
 | `src/http-server.ts` | HTTP 服務：`/mcp`（token 驗證、無 session）、`/health` |
-| `src/config.ts` | 參數解析與驗證（`node:util` 的 `parseArgs`；token 取自 `ABMBT_TOKEN`）。參數：`--listen`（預設 `127.0.0.1:3308`）、`--max-bots`、`--idle-timeout`（分鐘）、`--max-messages`、`--reconnect-delay`、`--log-level`；compose 從 `.env` 帶入 |
+| `src/config.ts` | 參數解析與驗證（`node:util` 的 `parseArgs`）。`--config` 讀 `key=value` 設定檔（未知的設定直接報錯；`config.version` 比 `CONFIG_VERSION` 新時拒絕啟動），命令列參數優先；token 取自 `--token-file`，沒有時取自環境變數 `ABMBT_TOKEN`（本機開發用）。參數：`--listen`（預設 `127.0.0.1:3308`）、`--max-bots`、`--idle-timeout`（分鐘）、`--max-messages`、`--reconnect-delay`、`--log-level`；部署時由映像檔的預設 `CMD` 指定 `--config`、`--token-file` |
 | `src/logger.ts` | 只寫 stderr 的 logger |
 | `src/bot-manager.ts` | 單一機器人的 mineflayer 連線生命週期（連線、自動重連、手動斷線與重連），並把收到的訊息與事件寫進 `MessageLog` |
 | `src/message-log.ts` | 有容量上限的訊息紀錄：id 游標查詢、`waitFor` |
@@ -72,27 +71,30 @@ ABMBT_TOKEN=$(node -e "console.log(require('crypto').randomBytes(32).toString('h
 
 smoke test 見下方「測試中央服務」。
 
-部署腳本的注意事項：
+部署腳本（`deploy/setup.sh`、`deploy/setup.ps1`）的注意事項，做法參考 Sparxilium-Network/GitStatus：
 
-- 只做部署，不修改 `.mcp.json` 或任何用戶端設定；設定只印到畫面上，讓使用者自己貼。
-- `setup.ps1` 要相容 Windows PowerShell 5.1：不用三元運算子、`&&`；檔案存成 UTF-8 **含 BOM**，否則 5.1 會把中文讀成亂碼；傳給原生程式的引數不要含雙引號（5.1 會吃掉）。
-- `setup.ps1` 用 `ConvertTo-Json` 產生 JSON；5.1 會把角括號跳脫，輸出前要還原（`ConvertTo-JsonText`）。
-- `.env` 已存在就不覆寫。token 用作業系統的亂數產生（`/dev/urandom`、`RandomNumberGenerator`），只寫進 `.env`（`setup.sh` 以 `umask 077` 建立），不印到畫面上。`setup.ps1` 寫 `.env` 時用不含 BOM 的 UTF-8 與 LF 換行。讀 `.env` 時只解析 `KEY=value`，不 `source` 它。
+- 兩支腳本的流程要保持一致：建立或升級 `config/config.conf` → 產生 token → 權限 → `docker compose up -d --build --force-recreate` → 等 `/health`。只做部署，不修改 `.mcp.json` 或任何用戶端設定。
+- **設定檔格式升級**：增加或改名設定時，同時調高 `src/config.ts` 的 `CONFIG_VERSION`、兩支腳本的 `CONFIG_VERSION`／`$ConfigVersion`，並在升級迴圈加一個步驟直接修改既有的 `config.conf`。
+- 設定檔還不存在就執行 `docker compose up` 時，Docker 會在掛載位置建立空目錄；腳本只在目錄是空的（或只有範例複本）時自動移除。
+- token 用作業系統的亂數產生（`/dev/urandom`、`RandomNumberGenerator`），寫成不含換行的檔案，只在產生的那一次顯示。`setup.sh` 以 `umask 077` 寫入，再設成 uid 10001、chmod 400（需要 root）；Windows 沒有對應的擁有者設定。
+- 偵測到容器狀態是 `restarting`／`exited` 時立刻停下並顯示 log，不要等到逾時。
+- `setup.ps1` 要相容 Windows PowerShell 5.1：檔案存成 UTF-8 **含 BOM**；不用三元運算子、`&&`；傳給原生程式的引數不要含雙引號（5.1 會吃掉）；`ErrorActionPreference=Stop` 時原生程式的 stderr 會變成例外，呼叫 docker 時要暫時放寬（`Invoke-Quiet`）；參數上的 `ValidateSet` 會一直綁在變數上，不要把參數變數重新賦值成清單以外的值。
+- 寫給容器讀的檔案（`config.conf`、`token`）用不含 BOM 的 UTF-8 與 LF。
 
-測試中央服務（只綁本機，閒置時間縮短成 1 分鐘；shell 的環境變數優先於 `.env`）：
+測試中央服務（在 `deploy/` 部署後，在專案根目錄執行；測試閒置回收時可以把 `config.conf` 的 `idle-timeout` 改成 1，再 `setup upgrade`）：
 
 ```sh
-ABMBT_BIND=127.0.0.1 ABMBT_IDLE_TIMEOUT=1 ./setup.sh
-export ABMBT_TOKEN=$(sed -n 's/^ABMBT_TOKEN=//p' .env)
+export ABMBT_TOKEN=$(sudo cat deploy/secrets/token)
 CALLS='[["bot-create",{"host":"<主機>","port":<遊戲埠>,"username":"TestDummy_9"}],["run-command",{"bot":"TestDummy_9","command":"/help"}]]' node scripts/smoke.mjs
-docker compose down
 ```
+
+在 Windows 上測 `setup.sh`：用 `docker:cli` 容器掛 Docker socket，並把專案掛在 Docker Desktop daemon 看得到的路徑（`/run/desktop/mnt/host/c/...`），compose 的相對路徑掛載才會對應到主機上的檔案。
 
 Docker 映像檔的注意事項：
 
 - 執行階段用 `npm ci --omit=dev --ignore-scripts` 安裝，`dist/test/` 不放進去。
 - 映像檔會連同 `node_modules` 一起散布，所以 `LICENSE`、`THIRD_PARTY_NOTICES.md`、`licenses/` 都要複製進去（見下方「授權」）。
-- 以 `node` 使用者執行，不要改回 root。`main.ts` 會處理 SIGTERM，`docker stop` 不需要等逾時。
+- 以專用的 uid 10001 執行，不要改回 root；`deploy/setup.sh` 依這個 uid 設定 `secrets/` 的擁有者。預設 `CMD` 就是部署用的參數（`--listen 0.0.0.0:3308 --config /config/config.conf --token-file /run/secrets/token`），映像檔也帶 `HEALTHCHECK`。`main.ts` 會處理 SIGTERM，`docker stop` 不需要等逾時。
 
 ## 授權
 

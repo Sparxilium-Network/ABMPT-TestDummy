@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # ABMBT-TestDummy：以 MCP（HTTP）提供的 Minecraft 測試機器人中央服務。
-# 以 compose.yaml 部署成中央服務（需要 ABMBT_TOKEN）；用 setup.sh／setup.ps1 啟動。
+# 部署：deploy/docker-compose.yml，用 deploy/setup.sh 或 deploy/setup.ps1 啟動。
+# 設定檔掛在 /config/config.conf，token 掛在 /run/secrets/token（唯讀）。
 
 ARG NODE_VERSION=26-alpine
 
@@ -29,6 +30,10 @@ RUN rm -rf ./dist/test
 # 映像檔會一併散布 node_modules，所以授權與聲明檔也要放進去
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY licenses ./licenses
+# 專用的非 root 使用者；deploy/setup.sh 把 secrets/ 的擁有者設成這個 uid
+RUN addgroup -S -g 10001 abmbt && adduser -S -D -H -u 10001 -G abmbt abmbt
 EXPOSE 3308
-USER node
+USER 10001:10001
 ENTRYPOINT ["node", "dist/main.js"]
+CMD ["--listen", "0.0.0.0:3308", "--config", "/config/config.conf", "--token-file", "/run/secrets/token"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s   CMD ["node", "-e", "fetch('http://127.0.0.1:3308/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]

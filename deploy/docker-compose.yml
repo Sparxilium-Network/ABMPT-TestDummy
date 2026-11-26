@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# ABMBT-TestDummy 中央服務。AI 透過 http://<這台主機>:3308/mcp 連線，以 Bearer token 驗證。
+# 用 setup.sh（Linux/macOS）或 setup.ps1（Windows）建立設定、token 並啟動，不要直接 up。
+#
+# 目錄結構（這個目錄）：
+#   docker-compose.yml
+#   setup.sh / setup.ps1
+#   config/config.conf.example   設定範例（進版本控制）
+#   config/config.conf           由 setup 從範例建立（不進版本控制）
+#   secrets/token                AI 連線用的 token，由 setup 產生（不進版本控制，uid 10001、chmod 400）
+#
+# 常用指令（在這個目錄執行）：
+#   docker compose logs -f
+#   docker compose down
+name: abmbt-testdummy
+
+services:
+  abmbt:
+    image: abmbt-testdummy:0.1.0
+    build:
+      context: ..
+    volumes:
+      - ./config/config.conf:/config/config.conf:ro
+      - ./secrets:/run/secrets:ro
+    ports:
+      # 服務要讓區網內其他電腦的 AI 連線，所以綁在所有介面。只給本機用時改成 "127.0.0.1:3308:3308"。
+      # 注意：Docker 發布的埠會繞過 ufw／firewalld，請只在受信任的開發用區網中使用。
+      - "3308:3308"
+    extra_hosts:
+      # 讓 Linux 上的容器也能用 host.docker.internal 連到同一台主機上的 Minecraft 伺服器
+      - host.docker.internal:host-gateway
+    mem_limit: 1g
+    restart: unless-stopped

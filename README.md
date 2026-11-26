@@ -1,6 +1,6 @@
 # ABMBT-TestDummy
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`35591f1`
+> 最後修改：2026-11-27 ｜ 基於 commit：`14d40f8`
 
 > [!WARNING]
 > **請勿用於生產環境。** 本專案是開發時使用的測試工具。機器人以離線模式（`online-mode=false`）登入，不做任何帳號驗證；AI 可以用機器人的身分執行它權限內的任何指令。服務是純 HTTP、所有 AI 共用一個 token，而且不限制機器人能連線的主機。請只在受信任的開發用區網中使用，只連線到開發用的測試伺服器，不要把服務的埠開放到網際網路。
@@ -22,26 +22,25 @@
 
 ```sh
 git clone <repo> ABMBT-TestDummy
-cd ABMBT-TestDummy
-./setup.sh                    # Windows：.\setup.ps1
+cd ABMBT-TestDummy/deploy
+sudo ./setup.sh               # Windows：.\setup.ps1
 ```
 
-腳本會產生 `.env`（含隨機 token，不會印在畫面上）、以 Docker Compose 建置並啟動服務，最後印出用戶端設定範例。它不會修改任何 AI 用戶端的設定檔。AI 連到 `http://<服務主機>:3308/mcp`，以 `Authorization: Bearer <token>` 驗證。
+腳本會建立 `deploy/config/config.conf`（設定）與 `deploy/secrets/token`（AI 連線用的 token，只顯示這一次），以 Docker Compose 建置並啟動服務，最後印出用戶端設定範例。它不會修改任何 AI 用戶端的設定檔。AI 連到 `http://<服務主機>:3308/mcp`，以 `Authorization: Bearer <token>` 驗證。
 
-埠號、綁定位址、閒置回收時間、機器人上限都在 `.env` 設定（見 `.env.example`）。
-
-升級：先執行 `git pull`，再重新執行安裝腳本（`.env` 會沿用）。
+升級：`git pull` 後在 `deploy/` 執行 `sudo ./setup.sh upgrade`（Windows：`.\setup.ps1 upgrade`），設定與 token 會沿用。
 
 詳細步驟：
 
-- [設定 AI 用戶端](docs/CLIENT-SETUP.md)：部署、`.env` 設定、各用戶端的設定方式
+- [部署與維運](docs/DEPLOY.md)：目錄結構、設定、升級、維運
+- [設定 AI 用戶端](docs/CLIENT-SETUP.md)：Claude Code、Codex CLI、Gemini CLI
 - [MCP 工具一覽](docs/MCP-TOOLS.md)
 
 ## 使用
 
 AI 連上後，用 `bot-create` 指定伺服器位址、遊戲埠和機器人名稱，機器人就會進入伺服器；之後用 `run-command`、`read-chat` 等工具操作它，測完用 `bot-remove` 移除。服務可以同時有多個機器人（預設上限 10 個），所有 AI 共用，用 `bot` 參數指定要操作哪一個。
 
-機器人超過 30 分鐘（可在 `.env` 調整）沒有被操作，就會自動離線並刪除。
+機器人超過 30 分鐘（可在 `deploy/config/config.conf` 調整）沒有被操作，就會自動離線並刪除。
 
 ## 授權
 

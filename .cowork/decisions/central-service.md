@@ -18,7 +18,8 @@
 - AGPL §13：MCP `instructions` 附原始碼網址。
 - 這個分支只做中央服務（使用者決定）：程式碼完全移除 stdio（`stdio-guard.ts`、`--host`／`--port`／`--username`／`--version`／`--http` 參數），`setup.sh`／`setup.ps1` 沒有模式參數，只部署 Compose 服務。
 - 機器人共用，所以 `bot` 參數一律必填（原本只有一個機器人時可省略，會讓 AI 誤操作別人的機器人）。
-- setup：`.env` 不存在才建立（token 由 OS 亂數產生，不印出），`docker compose up -d --build`，等 `/health`。
+- 部署（2026-11-27 改版，參考 Sparxilium-Network/GitStatus）：全部放在 `deploy/`。設定改為 `deploy/config/config.conf`（`key=value`，帶 `config.version`，setup 負責升級；程式遇到未知設定直接報錯），token 改為 `deploy/secrets/token` 檔案，以唯讀掛在 `/run/secrets`（不再用 `.env` 與環境變數，`docker inspect` 看不到）。容器改用 uid 10001，`setup.sh` 需要 sudo 來 chown。token 只在產生時顯示一次（同 GitStatus 對 webhook secret 的處理）。埠號直接寫在 docker-compose.yml。
+- （舊）setup：`.env` 不存在才建立（token 由 OS 亂數產生，不印出），`docker compose up -d --build`，等 `/health`。
 
 實測（testdummy 實例，Folia 26.2 + Via）：
 - （stdio 版時期）bot-create 兩個機器人、重名（不分大小寫）拒絕、連不上時自動移除、bot-remove。

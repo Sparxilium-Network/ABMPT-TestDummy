@@ -31,3 +31,10 @@
 - **同名離線帳號會互踢**。測試時本機還有其他 session 留下的舊 stdio 程序用 `TestDummy_1`／`TestDummy_2` 連同一台伺服器，與服務裡的同名機器人互相「logged in from another location」，也一直佔用 Paper 的連線節流。服務只能擋住自己內部的重名，外部的擋不了；改用 `SvcDummy_1`／`SvcDummy_2` 後正常。
 - Paper `connection-throttle` 4 秒：同時建立兩個機器人時第二個會被節流；間隔 5 秒以上建立即可。
 - 測試機器人沒有 op，`/list` 等指令會回「Unknown or incomplete command」，屬正常。
+
+## deploy/ 目錄版（2026-11-27）
+
+- `setup.ps1`（Windows PowerShell 5.1）：首次安裝（建立 config.conf、產生 64 字元 token、啟動、健康檢查）、`upgrade`（token 不變、修改後的 config 生效：max-bots 4、idle 5）、既有安裝選「設定」並保留 token、設定錯字時 8 秒內偵測到容器 restarting 並顯示 `unknown setting` 的 log。
+- `setup.sh`：在 `docker:29-cli` 容器（Alpine + bash）裡經 Docker socket 執行；首次安裝後 token 為 `-r-------- 10001 10001`；`upgrade` token 不變；未知參數 exit 2。
+- 容器：uid 10001；`/config/config.conf` 與 `/run/secrets` 皆唯讀（寫入失敗）；環境變數中沒有 token；映像檔 `/app` 不含 deploy/；log 中沒有 token；錯誤 token 401。
+- 測試中發現並修正：PS 5.1 的 `ValidateSet` 綁在參數變數上、`ErrorActionPreference=Stop` 把 docker 的 stderr 當成例外；compose 專案名稱預設取目錄名 `deploy` → 在 compose 檔指定 `name: abmbt-testdummy`。

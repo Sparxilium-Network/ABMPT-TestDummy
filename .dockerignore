@@ -8,6 +8,8 @@ dist/
 .cowork/
 docs/
 scripts/
+# 部署目錄含 token，不能進 build context
+deploy/
 
 # 本機設定與 agent 目錄，可能含 token
 .mcp.json

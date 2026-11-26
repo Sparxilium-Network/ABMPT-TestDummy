@@ -1,0 +1,103 @@
+# 部署與維運
+
+> 最後修改：2026-11-27 ｜ 基於 commit：`14d40f8`
+
+相關文件：[設定 AI 用戶端](CLIENT-SETUP.md)、[MCP 工具一覽](MCP-TOOLS.md)、[開發說明](PROJECT-DEV.md)。
+
+ABMBT-TestDummy 以 Docker Compose 部署成區網內常駐的中央服務。所有部署用的檔案都在 `deploy/` 目錄。
+
+> [!WARNING]
+> 服務目前是**純 HTTP**，token 以明文在網路上傳送；**所有 AI 共用一個 token**，彼此看得到、也能操作對方的機器人；**不限制機器人可以連線的主機**，拿到 token 的人可以讓服務以離線模式連到任何 Minecraft 伺服器。請只在受信任的開發用區網中使用，不要把埠開放到網際網路。Docker 發布的埠會繞過 ufw／firewalld。
+
+## 目錄結構
+
+| 路徑（`deploy/` 下） | 版本控制 | 內容 |
+|---|---|---|
+| `docker-compose.yml` | 是 | 服務定義：埠、掛載、記憶體上限、重啟策略 |
+| `setup.sh` | 是 | Linux／macOS 的安裝與升級腳本（需要 sudo） |
+| `setup.ps1` | 是 | Windows 的安裝與升級腳本 |
+| `config/config.conf.example` | 是 | 設定範例 |
+| `config/config.conf` | 否 | 實際設定，由 setup 從範例建立 |
+| `secrets/token` | 否 | AI 連線用的 token，由 setup 產生 |
+
+容器內的對應：`config/config.conf` 以唯讀掛在 `/config/config.conf`，`secrets/` 以唯讀掛在 `/run/secrets/`。token 不經過環境變數，所以 `docker inspect` 看不到它。容器以專用的 uid 10001 執行。
+
+## 安裝
+
+需要 Docker（含 Compose v2）。在要常駐服務的主機上：
+
+```sh
+git clone <repo> ABMBT-TestDummy
+cd ABMBT-TestDummy/deploy
+sudo ./setup.sh               # Windows：.\setup.ps1
+```
+
+腳本會：
+
+1. 建立 `config/config.conf`（從範例複製；已存在就沿用），舊格式會升級到目前的 `config.version`。
+2. 產生 `secrets/token`（隨機 32 位元組，hex）。
+3. Linux／macOS：把 `secrets/` 的擁有者設成 uid 10001，token 權限設成 400。
+4. 執行 `docker compose up -d --build --force-recreate`，等到 `/health` 回應為止。
+5. 顯示 token（**只顯示這一次**）和用戶端設定範例。
+
+之後要查看 token：`sudo cat deploy/secrets/token`（Windows：`Get-Content deploy\secrets\token`）。
+
+可以重複執行。已經安裝過時，腳本會先問：
+
+| 選項 | 動作 |
+|---|---|
+| 1) 升級（預設） | 保留所有設定與 token，修正權限，重新建置並重啟服務 |
+| 2) 設定 | 可以選擇重新產生 token（所有 AI 用戶端都要改用新的 token） |
+
+## 設定
+
+`deploy/config/config.conf`：
+
+| 設定 | 預設值 | 說明 |
+|---|---|---|
+| `config.version` | `1` | 檔案格式版本，由 setup 管理，不要手動修改 |
+| `idle-timeout` | `30` | 機器人超過幾分鐘沒有被任何工具操作，就自動離線並刪除；`0` 為不回收 |
+| `max-bots` | `10` | 同時存在的機器人上限（1–100） |
+| `max-messages` | `500` | 每個機器人保留的訊息筆數 |
+| `reconnect-delay` | `3000` | 斷線後第一次重連的等待時間（毫秒），之後以指數退避增加，最長 60 秒 |
+| `log-level` | `info` | `debug`／`info`／`warn`／`error` |
+
+設定名稱打錯時，服務會拒絕啟動並在 log 中指出是哪一行，避免錯誤的設定被默默忽略；setup 會偵測到容器一直重啟，並顯示 log。
+
+改完後在 `deploy/` 執行 `docker compose up -d --force-recreate` 套用。
+
+埠號與綁定位址在 `docker-compose.yml` 的 `ports` 設定。預設是 `"3308:3308"`（所有介面），只給本機用時改成 `"127.0.0.1:3308:3308"`。
+
+## 升級
+
+```sh
+git pull
+cd deploy
+sudo ./setup.sh upgrade       # Windows：.\setup.ps1 upgrade
+```
+
+`upgrade` 不會問任何問題：保留設定與 token，升級設定檔格式，重新建置並重啟服務。服務重啟時，所有機器人都會離線並被清除。
+
+## 維運
+
+在 `deploy/` 目錄執行：
+
+```sh
+docker compose logs -f        # 查看 log
+docker compose ps             # 狀態（含健康檢查）
+docker compose down           # 停止（所有機器人會離線）
+```
+
+| 路徑 | 說明 |
+|---|---|
+| `POST /mcp` | MCP Streamable HTTP（無 session），需要 `Authorization: Bearer <token>` |
+| `GET /health` | 健康檢查，不需要 token，只回傳 `{"ok":true}` |
+
+Minecraft 伺服器和服務跑在同一台主機上時，`bot-create` 的 `host` 要用 `host.docker.internal`，不能用 `localhost`（`docker-compose.yml` 已經設定好，Linux 也能用）。
+
+## 測試伺服器需求
+
+- `server.properties` 設定 `online-mode=false`，機器人才能以離線模式登入。
+- 伺服器版本比 mineflayer 支援的版本新時，需要安裝 ViaVersion 與 ViaBackwards。
+- Paper 預設同一個 IP 每 4 秒只接受一次連線（`bukkit.yml` 的 `settings.connection-throttle`）。所有機器人都從服務這台主機連線，所以同時建立多個機器人時，有些會先被拒絕，之後會自動退避重試。想讓它們立刻全部連上，可以在測試伺服器把這個值設為 `-1`。
+- 同名的離線帳號連到同一台伺服器會互相擠下線。服務只會擋掉自己內部重複的名稱，請確認沒有其他程式用相同的名稱連線。

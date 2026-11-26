@@ -1,0 +1,21 @@
+# ABMBT-TestDummy 服務設定。setup 會從這個範例建立 config.conf（不進版本控制）。
+# 修改 config.conf 後，在 deploy 目錄執行 docker compose up -d --force-recreate 套用。
+# 埠號與綁定位址在 docker-compose.yml 的 ports 設定。
+
+# 檔案格式版本。新版本增加或改名設定時，setup 會自動升級舊檔；請勿手動修改。
+config.version=1
+
+# 機器人超過幾分鐘沒有被任何工具操作就自動離線並刪除（0 = 不回收）
+idle-timeout=30
+
+# 同時存在的機器人上限（1-100）
+max-bots=10
+
+# 每個機器人保留的訊息筆數
+max-messages=500
+
+# 斷線後第一次重連的等待時間（毫秒），之後以指數退避增加，最長 60 秒
+reconnect-delay=3000
+
+# log 等級：debug / info / warn / error
+log-level=info

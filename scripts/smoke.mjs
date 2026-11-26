@@ -3,7 +3,7 @@
 // lists tools and runs the tool calls given in the CALLS env var
 // (JSON array of [name, args]).
 //
-//   export ABMBT_TOKEN=$(sed -n 's/^ABMBT_TOKEN=//p' .env)
+//   export ABMBT_TOKEN=$(sudo cat deploy/secrets/token)
 //   CALLS='[["bot-list",{}]]' node scripts/smoke.mjs [http://127.0.0.1:3308/mcp]
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
