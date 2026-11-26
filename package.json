@@ -1,0 +1,27 @@
+{
+  "name": "abmbt-testdummy",
+  "version": "0.1.0",
+  "description": "Minimal Minecraft bot MCP server for plugin development testing",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "abmbt-testdummy": "dist/main.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/main.js",
+    "test": "node --test dist/test/"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "mineflayer": "^4.39.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}
