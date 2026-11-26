@@ -1,6 +1,6 @@
 # ABMBT-TestDummy
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`aaae462`
+> 最後修改：2026-11-27 ｜ 基於 commit：`0e652a0`
 
 給 Minecraft 插件開發用的測試機器人 MCP server。讓 AI Agent 以一個離線模式玩家的身分進入測試伺服器，執行指令、讀取伺服器回傳的所有訊息（包含系統訊息、指令回饋、action bar、title），並操作插件 GUI。
 
@@ -42,7 +42,7 @@ npm run build
 | `--username` | `TestDummy` | 機器人名稱（3–16 個英數字或底線） |
 | `--version` | 自動偵測 | 指定 Minecraft 版本，例如 `1.21.11` |
 | `--max-messages` | `500` | 訊息紀錄保留筆數 |
-| `--reconnect-delay` | `3000` | 斷線後自動重連的等待時間（毫秒） |
+| `--reconnect-delay` | `3000` | 斷線後自動重連的初始等待時間（毫秒），之後指數退避，最長 60 秒 |
 | `--log-level` | `info` | `debug` / `info` / `warn` / `error`，輸出到 stderr |
 
 ## 工具

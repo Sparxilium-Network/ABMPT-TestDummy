@@ -7,10 +7,43 @@ const chatFactory = require('prismarine-chat') as (registry: unknown) => {
   fromNotch(value: unknown): { toString(): string };
 };
 
+const { processNbtMessage } = require('prismarine-chat') as {
+  processNbtMessage(msg: unknown): string | null;
+};
+
 const LEGACY_CODES = /§[0-9a-fk-orx]/gi;
 
 export function stripLegacy(s: string): string {
   return s.replace(LEGACY_CODES, '');
+}
+
+function isNbtTag(value: unknown): value is { type: string; value: unknown } {
+  return typeof value === 'object' && value !== null && typeof (value as { type?: unknown }).type === 'string' &&
+    'value' in value;
+}
+
+/**
+ * Returns a raw text component as plain JSON (NBT tags simplified, JSON strings
+ * parsed), keeping every key the server sent. Undefined when not convertible.
+ */
+export function toComponentJson(value: unknown): unknown {
+  if (value === null || value === undefined) return undefined;
+  if (typeof value === 'string') {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return value;
+    }
+  }
+  if (isNbtTag(value)) {
+    try {
+      const json = processNbtMessage(value);
+      return json ? JSON.parse(json) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return value;
 }
 
 /**

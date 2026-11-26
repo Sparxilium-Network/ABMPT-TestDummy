@@ -1,6 +1,6 @@
 # 開發說明
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`aaae462`
+> 最後修改：2026-11-27 ｜ 基於 commit：`0e652a0`
 
 ## 指令
 
@@ -38,7 +38,23 @@ $env:CALLS='[["bot-status",{}],["run-command",{"command":"/help"}]]'; node scrip
 | `system` | `system`（指令回饋、插件訊息、廣播、私訊） |
 | `game_info` | `actionbar` |
 
-另外也會記錄 `title` 事件（`title` / `subtitle`），以及 `event` 類型的機器人事件（spawn、respawn、death、kick、上線後的斷線）。連線失敗只寫 stderr，不寫進訊息紀錄。
+新版協定（1.17+）把 action bar 和 title 拆成獨立的封包，mineflayer 不處理 `action_bar`，`title` 事件也會把 NBT component 弄壞。所以這些都直接監聽原始封包：
+
+| 封包 | 紀錄類型 |
+|------|----------|
+| `action_bar` | `actionbar` |
+| `set_title_text` | `title` |
+| `set_title_subtitle` | `subtitle` |
+
+1.17 以前的舊伺服器才會改用 mineflayer 的 `title` 事件。
+
+`json` 欄位：prismarine-chat 會丟掉它不認得的 key（例如 1.21.5+ 的 `click_event`、`hover_event`），所以系統訊息的 `json` 取自原始的 `system_chat` 封包（NBT 會先轉成 JSON），保留伺服器送來的所有欄位。這個監聽器用 `prependListener` 註冊，才會比 mineflayer 發出 `message` 事件更早執行。
+
+另外還會記錄 `event` 類型的機器人事件：spawn、respawn、death、kick、上線後的斷線。連線失敗只寫到 stderr，不寫進訊息紀錄。
+
+### 自動重連
+
+斷線後會依 `--reconnect-delay` 指數退避，最長 60 秒，另外加上隨機延遲，spawn 成功後歸零。之所以不用固定間隔，是因為 Paper 預設同一個 IP 的兩次連線至少要間隔 4 秒，每次被拒的連線都會重新計時；多個機器人從同一台機器連線時，固定間隔可能永遠進不去。
 
 ### 游標
 

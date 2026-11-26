@@ -3,7 +3,9 @@ import type { Bot } from 'mineflayer';
 import type { AppConfig } from './config.js';
 import type { Logger } from './logger.js';
 import type { MessageLog, MessageType } from './message-log.js';
-import { toPlainText } from './text.js';
+import { toComponentJson, toPlainText } from './text.js';
+
+const MAX_RECONNECT_DELAY_MS = 60_000;
 
 export type BotState = 'connecting' | 'online' | 'offline';
 
@@ -11,6 +13,7 @@ export class BotManager {
   private bot: Bot | null = null;
   private _state: BotState = 'offline';
   private reconnectTimer: NodeJS.Timeout | null = null;
+  private reconnectAttempts = 0;
   /** Set when the user asked to stay offline; suppresses auto-reconnect. */
   private stopped = false;
   private _lastError: string | null = null;
@@ -55,7 +58,7 @@ export class BotManager {
     this.stopped = true;
     this.clearReconnectTimer();
     if (this.bot) {
-      this.bot.quit(reason);
+      endBot(this.bot, reason);
     }
   }
 
@@ -67,7 +70,7 @@ export class BotManager {
     if (old) {
       await new Promise<void>((resolve) => {
         old.once('end', () => resolve());
-        old.quit('reconnect requested via MCP');
+        endBot(old, 'reconnect requested via MCP');
         setTimeout(resolve, 5_000);
       });
       // 'end' handler clears this.bot; make sure it is cleared even on timeout.
@@ -109,6 +112,7 @@ export class BotManager {
       if (this._state !== 'online') {
         this._state = 'online';
         this._lastError = null;
+        this.reconnectAttempts = 0;
         event(`spawned as ${bot.username} on ${bot.version}`);
         this.logger.info('Bot spawned');
       } else {
@@ -118,20 +122,45 @@ export class BotManager {
 
     bot.on('death', () => event('died'));
 
+    // prismarine-chat's ChatMessage drops keys it does not know (e.g. the
+    // 1.21.5+ `click_event` / `hover_event`), so keep the raw system_chat
+    // component. Prepended so it runs before mineflayer emits 'message'.
+    let rawSystem: unknown = undefined;
+    bot._client.prependListener('system_chat', (packet: { content?: unknown }) => {
+      rawSystem = packet.content;
+    });
+
     // 'message' covers player chat, system messages (command feedback, plugin
-    // messages, broadcasts, whispers) and action bar text.
+    // messages, broadcasts, whispers) and legacy overlay action bar text.
     bot.on('message', (msg, position, sender?: string) => {
       const type: MessageType =
         position === 'chat' ? 'chat' : position === 'game_info' ? 'actionbar' : 'system';
+      let json: unknown = msg.json;
+      if (type !== 'chat' && rawSystem !== undefined) json = toComponentJson(rawSystem) ?? json;
+      rawSystem = undefined;
       this.log.add({
         type,
         text: toPlainText(bot, msg),
         sender: sender ? this.nameForUuid(bot, sender) : undefined,
-        json: msg.json,
+        json,
       });
     });
 
+    // Modern servers send these as dedicated packets. mineflayer either ignores
+    // them (action_bar) or mangles NBT components (title event), so read the
+    // raw packets instead.
+    const raw = (packetName: string, type: MessageType) => {
+      bot._client.on(packetName, (packet: { text?: unknown }) => {
+        const text = toPlainText(bot, packet.text);
+        if (text) this.log.add({ type, text, json: toComponentJson(packet.text) });
+      });
+    };
+    raw('action_bar', 'actionbar');
+    raw('set_title_text', 'title');
+    raw('set_title_subtitle', 'subtitle');
+    // Pre-1.17 servers use a single combined title packet.
     bot.on('title', (text: unknown, kind: 'title' | 'subtitle') => {
+      if (!bot.supportFeature('titleUsesLegacyPackets')) return;
       const plain = toPlainText(bot, text);
       if (plain) this.log.add({ type: kind, text: plain });
     });
@@ -171,8 +200,14 @@ export class BotManager {
 
   private scheduleReconnect(): void {
     this.clearReconnectTimer();
-    const delay = this.config.reconnectDelayMs;
-    this.logger.info(`Reconnecting in ${delay} ms`);
+    // Exponential backoff with jitter. A fixed delay shorter than the server's
+    // connection throttle (Paper default 4 s per IP) would be throttled forever,
+    // because each rejected attempt restarts the throttle window.
+    const base = this.config.reconnectDelayMs;
+    const exp = Math.min(base * 2 ** this.reconnectAttempts, MAX_RECONNECT_DELAY_MS);
+    const delay = Math.round(exp + Math.random() * Math.min(1000, exp / 2));
+    this.reconnectAttempts++;
+    this.logger.info(`Reconnecting in ${delay} ms (attempt ${this.reconnectAttempts})`);
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this._lastDisconnectReason = null;
@@ -193,4 +228,10 @@ export class BotManager {
     }
     return uuid;
   }
+}
+
+/** bot.quit only exists once mineflayer's plugins have loaded; fall back to the raw client. */
+function endBot(bot: Bot, reason: string): void {
+  if (typeof bot.quit === 'function') bot.quit(reason);
+  else bot._client.end(reason);
 }
