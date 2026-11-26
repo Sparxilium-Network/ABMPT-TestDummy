@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# ABMBT-TestDummy 中央服務：AI 透過 http://<主機>:<ABMBT_PORT>/mcp 建立與操作機器人。
+# 設定放在同目錄的 .env（由 setup.sh --service / setup.ps1 -Service 產生，參考 .env.example）。
+#
+#   docker compose up -d --build   # 建置並啟動
+#   docker compose logs -f         # 查看 log
+#   docker compose down            # 停止（所有機器人會離線）
+services:
+  abmbt:
+    build: .
+    image: abmbt-testdummy
+    command:
+      - --http
+      - --listen
+      - 0.0.0.0:3308
+      - --idle-timeout
+      - ${ABMBT_IDLE_TIMEOUT:-30}
+      - --max-bots
+      - ${ABMBT_MAX_BOTS:-10}
+    environment:
+      ABMBT_TOKEN: ${ABMBT_TOKEN:?在 .env 設定 ABMBT_TOKEN}
+    ports:
+      - ${ABMBT_BIND:-0.0.0.0}:${ABMBT_PORT:-3308}:3308
+    extra_hosts:
+      # 讓 Linux 上的容器也能用 host.docker.internal 連到本機的 Minecraft 伺服器
+      - host.docker.internal:host-gateway
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3308/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s

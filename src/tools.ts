@@ -3,8 +3,8 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Bot } from 'mineflayer';
-import type { BotManager } from './bot-manager.js';
-import { MESSAGE_TYPES, formatEntry, type LogEntry, type MessageLog } from './message-log.js';
+import type { BotEntry, BotRegistry } from './bot-registry.js';
+import { MESSAGE_TYPES, formatEntry, type LogEntry } from './message-log.js';
 import { toPlainText } from './text.js';
 
 const typesSchema = z
@@ -12,6 +12,11 @@ const typesSchema = z
   .optional()
   .describe(`Only these message types. Any of: ${MESSAGE_TYPES.join(', ')}. Omit for all.`);
 const matchSchema = z.string().max(500).optional().describe('JavaScript regular expression tested against the plain text.');
+const botSchema = z
+  .string()
+  .max(16)
+  .optional()
+  .describe('Bot username (from bot-create / bot-list). May be omitted when exactly one bot exists.');
 const ignoreCaseSchema = z.boolean().optional().describe('Case-insensitive match. Default false.');
 
 function ok(text: string): CallToolResult {
@@ -76,23 +81,27 @@ function describeWindow(bot: Bot) {
   };
 }
 
-export function registerTools(server: McpServer, manager: BotManager, log: MessageLog): void {
+export function registerTools(server: McpServer, registry: BotRegistry): void {
+  registerBotTools(server, registry);
+
   server.registerTool(
     'bot-status',
     {
       description:
-        'Connection state, position, health, game mode and online players of the test bot. ' +
+        'Server, connection state, position, health, game mode and online players of a bot. ' +
         'Also returns lastMessageId, usable as sinceId for read-chat / wait-for-message.',
-      inputSchema: {},
+      inputSchema: { bot: botSchema },
     },
-    async () => {
+    async ({ bot: botName }) => {
+      let entry: BotEntry;
+      try {
+        entry = registry.get(botName);
+      } catch (e) {
+        return fail(e);
+      }
+      const { manager } = entry;
       const bot = manager.current;
-      const base = {
-        state: manager.state,
-        lastMessageId: log.lastId,
-        lastError: manager.lastError,
-        lastDisconnectReason: manager.lastDisconnectReason,
-      };
+      const base = describeEntry(entry, registry.options.idleTimeoutMs);
       if (!bot || manager.state !== 'online' || !bot.entity) return json(base);
       const p = bot.entity.position;
       return json({
@@ -118,10 +127,11 @@ export function registerTools(server: McpServer, manager: BotManager, log: Messa
       description:
         'Send a chat message or a command (start with "/") as the bot. Returns the message id cursor from just ' +
         'before sending; pass it as sinceId to read-chat or wait-for-message to see what came back.',
-      inputSchema: { message: z.string().min(1).max(256) },
+      inputSchema: { bot: botSchema, message: z.string().min(1).max(256) },
     },
-    async ({ message }) => {
+    async ({ bot: botName, message }) => {
       try {
+        const { manager, log } = registry.get(botName);
         const bot = await manager.waitOnline();
         const cursor = log.lastId;
         bot.chat(message);
@@ -140,6 +150,7 @@ export function registerTools(server: McpServer, manager: BotManager, log: Messa
         'action bar, titles). With "expect", waits until a message matches (or timeout) and then for settleMs ' +
         'more; without it, collects for settleMs.',
       inputSchema: {
+        bot: botSchema,
         command: z.string().min(1).max(256).describe('Command, with or without the leading "/".'),
         expect: matchSchema,
         ignoreCase: ignoreCaseSchema,
@@ -148,8 +159,9 @@ export function registerTools(server: McpServer, manager: BotManager, log: Messa
         types: typesSchema,
       },
     },
-    async ({ command, expect, ignoreCase, timeoutMs, settleMs, types }) => {
+    async ({ bot: botName, command, expect, ignoreCase, timeoutMs, settleMs, types }) => {
       try {
+        const { manager, log } = registry.get(botName);
         const pattern = compile(expect, ignoreCase);
         const bot = await manager.waitOnline();
         const cursor = log.lastId;
@@ -187,6 +199,7 @@ export function registerTools(server: McpServer, manager: BotManager, log: Messa
         'whispers), action bar, titles/subtitles, and bot events (spawn, death, kick, disconnect). ' +
         'With sinceId returns the oldest entries after that id; otherwise the newest.',
       inputSchema: {
+        bot: botSchema,
         sinceId: z.number().int().min(0).optional(),
         limit: z.number().int().min(1).max(500).optional().describe('Default 50.'),
         types: typesSchema,
@@ -195,8 +208,9 @@ export function registerTools(server: McpServer, manager: BotManager, log: Messa
         includeJson: z.boolean().optional().describe('Also return the raw chat component JSON. Default false.'),
       },
     },
-    async ({ sinceId, limit, types, match, ignoreCase, includeJson }) => {
+    async ({ bot: botName, sinceId, limit, types, match, ignoreCase, includeJson }) => {
       try {
+        const { manager, log } = registry.get(botName);
         const pattern = compile(match, ignoreCase);
         const { entries, lastId, truncated } = log.query({ sinceId, types, pattern, limit: limit ?? 50 });
         const tail = truncated ? '\n(more entries available)' : '';
@@ -213,6 +227,7 @@ export function registerTools(server: McpServer, manager: BotManager, log: Messa
       description:
         'Wait until a message matching the regex arrives. Without sinceId only messages arriving after this call count.',
       inputSchema: {
+        bot: botSchema,
         match: z.string().min(1).max(500).describe('JavaScript regular expression tested against the plain text.'),
         ignoreCase: ignoreCaseSchema,
         sinceId: z.number().int().min(0).optional(),
@@ -220,8 +235,9 @@ export function registerTools(server: McpServer, manager: BotManager, log: Messa
         timeoutMs: z.number().int().min(100).max(120_000).optional().describe('Default 10000.'),
       },
     },
-    async ({ match, ignoreCase, sinceId, types, timeoutMs }) => {
+    async ({ bot: botName, match, ignoreCase, sinceId, types, timeoutMs }) => {
       try {
+        const { manager, log } = registry.get(botName);
         const pattern = compile(match, ignoreCase)!;
         const timeout = timeoutMs ?? 10_000;
         const entry = await log.waitFor({ sinceId: sinceId ?? log.lastId, types, pattern }, timeout);
@@ -237,10 +253,11 @@ export function registerTools(server: McpServer, manager: BotManager, log: Messa
     'list-inventory',
     {
       description: 'List the bot\'s inventory items with slot numbers, custom names and lore.',
-      inputSchema: {},
+      inputSchema: { bot: botSchema },
     },
-    async () => {
+    async ({ bot: botName }) => {
       try {
+        const { manager, log } = registry.get(botName);
         const bot = await manager.waitOnline();
         const items = bot.inventory.slots
           .filter((i): i is NonNullable<typeof i> => i !== null)
@@ -256,10 +273,11 @@ export function registerTools(server: McpServer, manager: BotManager, log: Messa
     'get-window',
     {
       description: 'Describe the currently open container / GUI (e.g. a plugin menu): title, slot count and items.',
-      inputSchema: {},
+      inputSchema: { bot: botSchema },
     },
-    async () => {
+    async ({ bot: botName }) => {
       try {
+        const { manager, log } = registry.get(botName);
         const bot = await manager.waitOnline();
         const w = describeWindow(bot);
         return w ? json(w) : ok('No window is open.');
@@ -275,14 +293,16 @@ export function registerTools(server: McpServer, manager: BotManager, log: Messa
       description:
         'Click a slot in the currently open window (plugin GUI). Returns the window afterwards and any messages received.',
       inputSchema: {
+        bot: botSchema,
         slot: z.number().int().min(0).max(200),
         button: z.enum(['left', 'right']).optional().describe('Default left.'),
         shift: z.boolean().optional().describe('Shift-click. Default false.'),
         waitMs: z.number().int().min(0).max(10_000).optional().describe('Wait after the click. Default 500.'),
       },
     },
-    async ({ slot, button, shift, waitMs }) => {
+    async ({ bot: botName, slot, button, shift, waitMs }) => {
       try {
+        const { manager, log } = registry.get(botName);
         const bot = await manager.waitOnline();
         const w = bot.currentWindow;
         if (!w) throw new Error('No window is open.');
@@ -302,9 +322,10 @@ export function registerTools(server: McpServer, manager: BotManager, log: Messa
 
   server.registerTool(
     'close-window',
-    { description: 'Close the currently open window.', inputSchema: {} },
-    async () => {
+    { description: 'Close the currently open window.', inputSchema: { bot: botSchema } },
+    async ({ bot: botName }) => {
       try {
+        const { manager, log } = registry.get(botName);
         const bot = await manager.waitOnline();
         if (!bot.currentWindow) return ok('No window is open.');
         bot.closeWindow(bot.currentWindow);
@@ -319,10 +340,11 @@ export function registerTools(server: McpServer, manager: BotManager, log: Messa
     'reconnect',
     {
       description: 'Disconnect (if connected) and join the server again. Useful for testing join/quit handling.',
-      inputSchema: {},
+      inputSchema: { bot: botSchema },
     },
-    async () => {
+    async ({ bot: botName }) => {
       try {
+        const { manager, log } = registry.get(botName);
         const bot = await manager.reconnect();
         return ok(`Reconnected as ${bot.username}. cursor=${log.lastId}`);
       } catch (e) {
@@ -335,11 +357,97 @@ export function registerTools(server: McpServer, manager: BotManager, log: Messa
     'disconnect',
     {
       description: 'Leave the server and stay offline (no auto-reconnect) until reconnect is called.',
+      inputSchema: { bot: botSchema },
+    },
+    async ({ bot: botName }) => {
+      try {
+        const { manager } = registry.get(botName);
+        manager.disconnect();
+        return ok('Disconnect requested. The bot stays in bot-list; use bot-remove to delete it.');
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+}
+
+function describeEntry(entry: BotEntry, idleTimeoutMs: number) {
+  const { manager, log } = entry;
+  const { host, port, version } = manager.config;
+  return {
+    bot: entry.name,
+    server: `${host}:${port}`,
+    ...(version ? { version } : {}),
+    state: manager.state,
+    lastMessageId: log.lastId,
+    lastError: manager.lastError,
+    lastDisconnectReason: manager.lastDisconnectReason,
+    createdAt: new Date(entry.createdAt).toISOString(),
+    lastUsed: new Date(entry.lastUsed).toISOString(),
+    ...(idleTimeoutMs > 0 ? { removedIfIdleUntil: new Date(entry.lastUsed + idleTimeoutMs).toISOString() } : {}),
+  };
+}
+
+function registerBotTools(server: McpServer, registry: BotRegistry): void {
+  const idle = registry.options.idleTimeoutMs;
+  const idleNote =
+    idle > 0 ? ` Bots with no tool call for ${Math.round(idle / 60_000)} min are removed automatically.` : '';
+
+  server.registerTool(
+    'bot-create',
+    {
+      description:
+        'Create a test bot that joins a Minecraft server (offline-mode login) and wait until it has spawned. ' +
+        'The username identifies the bot in every other tool ("bot" parameter).' +
+        idleNote,
+      inputSchema: {
+        host: z.string().min(1).max(253).describe('Server host name or IP.'),
+        port: z.number().int().min(1).max(65535).optional().describe('Game port. Default 25565.'),
+        username: z.string().regex(/^[A-Za-z0-9_]{3,16}$/).describe('Player name, 3-16 chars of [A-Za-z0-9_].'),
+        version: z.string().max(20).optional().describe('Minecraft version, e.g. "26.1". Default: auto-detect.'),
+        timeoutMs: z.number().int().min(1000).max(60_000).optional().describe('How long to wait for spawn. Default 20000.'),
+      },
+    },
+    async ({ host, port, username, version, timeoutMs }) => {
+      let entry: BotEntry;
+      try {
+        entry = registry.create({ host, port: port ?? 25565, username, version });
+      } catch (e) {
+        return fail(e);
+      }
+      try {
+        await entry.manager.waitOnline(timeoutMs ?? 20_000);
+        return json(describeEntry(entry, idle));
+      } catch (e) {
+        // Do not leave a bot retrying in the background after a failed create.
+        const detail = describeEntry(entry, idle);
+        registry.remove(entry.name, 'create failed');
+        return fail(new Error(`${(e as Error).message} The bot was removed. Details: ${JSON.stringify(detail)}`));
+      }
+    },
+  );
+
+  server.registerTool(
+    'bot-list',
+    {
+      description: 'List all bots of this service with server, state and last activity.' + idleNote,
       inputSchema: {},
     },
-    async () => {
-      manager.disconnect();
-      return ok('Disconnect requested.');
+    async () =>
+      json({
+        maxBots: registry.options.maxBots,
+        idleTimeoutMinutes: idle > 0 ? Math.round(idle / 60_000) : null,
+        bots: registry.list().map((e) => describeEntry(e, idle)),
+      }),
+  );
+
+  server.registerTool(
+    'bot-remove',
+    {
+      description: 'Disconnect a bot and delete it together with its message log.',
+      inputSchema: { bot: z.string().min(1).max(16).describe('Bot username.') },
     },
+    async ({ bot }) =>
+      registry.remove(bot) ? ok(`Removed ${bot}.`) : fail(new Error(`No bot named "${bot}".`)),
   );
 }

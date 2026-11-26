@@ -8,5 +8,5 @@
 - 發布形式只有原始碼，node_modules 由使用者自行從 npm 安裝。產生的清單主要是讓使用者知道裝了哪些東西、以及授權相容性的紀錄，不是因為我們重新散布了這些套件。
 - `vec3` 宣告為不明確的 `BSD`，上游也沒有授權全文 → 人工審查後列為例外。理由：它是 mineflayer 的核心相依，無法替換；本專案不重新散布它。風險：如果實際上是 4 條款 BSD，就與 GPL 系列不相容。上游補上授權全文時要重新評估。
 - `railroad-diagrams` 的 package.json 宣告 CC0-1.0，但上游 repository 是 MIT → 兩者都相容，列為例外並記錄。
-- AGPL §13（網路互動要提供原始碼）：本專案只透過 stdio 在本機執行，不對外提供網路服務。如果日後加入 HTTP transport 並讓他人遠端使用，要在服務中提供取得原始碼的方式。
+- AGPL §13（網路互動要提供原始碼）：2026-11-27 加入 HTTP 模式（中央服務）後適用。做法：MCP `instructions` 附上原始碼網址（`main.ts` 的 `SOURCE_URL`），映像檔加 OCI label `org.opencontainers.image.source`。修改後對外提供服務時，網址要指向修改後的原始碼。
 - 查證方式：從 package-lock 的 license 欄位、套件目錄裡的 LICENSE/NOTICE 檔，以及 GitHub 的 license API 交叉比對。PrismarineJS 有許多 repo，GitHub 偵測不到授權檔，以 package.json 宣告為準。

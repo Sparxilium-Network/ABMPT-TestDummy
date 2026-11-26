@@ -9,3 +9,6 @@ dist/
 .claude/
 .codex/
 .gemini/
+
+# 中央服務的設定（含 token）
+.env

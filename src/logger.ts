@@ -4,11 +4,19 @@ export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 const order: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40 };
 
 export class Logger {
-  constructor(private readonly minLevel: LogLevel = 'info') {}
+  constructor(
+    private readonly minLevel: LogLevel = 'info',
+    private readonly prefix = '',
+  ) {}
+
+  /** Same level, with an extra tag such as the bot name in front of every message. */
+  child(tag: string): Logger {
+    return new Logger(this.minLevel, `${this.prefix}[${tag}] `);
+  }
 
   private write(level: LogLevel, message: string, extra?: unknown): void {
     if (order[level] < order[this.minLevel]) return;
-    const line = `[${new Date().toISOString()}] [${level.toUpperCase()}] ${message}`;
+    const line = `[${new Date().toISOString()}] [${level.toUpperCase()}] ${this.prefix}${message}`;
     // stderr only: stdout belongs to the MCP transport.
     if (extra === undefined) process.stderr.write(line + '\n');
     else process.stderr.write(line + ' ' + formatExtra(extra) + '\n');

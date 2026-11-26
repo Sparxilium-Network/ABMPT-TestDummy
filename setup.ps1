@@ -1,20 +1,25 @@
 ﻿# SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# ABMBT-TestDummy 安裝腳本：安裝相依、建置、測試，最後印出 MCP 用戶端設定範例。
-# 不會修改 .mcp.json 或任何用戶端設定，也不會推送映像檔。
+# ABMBT-TestDummy 安裝腳本。三種模式：
 #
-#   .\setup.ps1                      # 本機 Node.js 模式
-#   .\setup.ps1 -Docker              # 建置 Docker 映像檔
-#   .\setup.ps1 -HostName 10.0.0.5 -Port 25565 -Username TestDummy_1
+#   .\setup.ps1              # 本機 Node.js：npm ci、建置、測試（AI 以 stdio 啟動）
+#   .\setup.ps1 -Docker      # 建置 Docker 映像檔（AI 以 docker run -i 啟動）
+#   .\setup.ps1 -Service     # 以 Docker Compose 啟動常駐的中央服務（AI 以 HTTP 連線）
+#
+# 最後印出 MCP 用戶端設定範例。不會修改 .mcp.json 或任何用戶端設定；
+# -Service 只會在 .env 不存在時建立它，不會覆寫。
 
 [CmdletBinding()]
 param(
     [switch]$Docker,
+    [switch]$Service,
     [string]$Image = 'abmbt-testdummy',
-    [string]$HostName = '<主機>',
-    [string]$Port = '<遊戲埠>',
-    [ValidatePattern('^[A-Za-z0-9_]{3,16}$')]
-    [string]$Username = 'TestDummy_1',
+    # 啟動時就連線的伺服器；省略時由 AI 用 bot-create 決定
+    [string]$HostName = '',
+    [ValidateRange(1, 65535)]
+    [int]$Port = 0,
+    [ValidatePattern('^([A-Za-z0-9_]{3,16})?$')]
+    [string]$Username = '',
     [switch]$SkipTests
 )
 
@@ -27,16 +32,91 @@ function Invoke-Step {
     if ($LASTEXITCODE -ne 0) { throw "$Title 失敗（exit code $LASTEXITCODE）" }
 }
 
-if ($Port -ne '<遊戲埠>' -and $Port -notmatch '^[0-9]+$') { throw '-Port 必須是數字' }
-if ([string]::IsNullOrWhiteSpace($HostName) -or $HostName -match '\s') { throw '-HostName 不能是空的，也不能包含空白' }
+function Assert-Docker {
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw '找不到 docker' }
+    & docker info *> $null
+    if ($LASTEXITCODE -ne 0) { throw 'Docker daemon 沒有在執行' }
+}
+
+# Windows PowerShell 5.1 的 ConvertTo-Json 會把角括號跳脫成 unicode 跳脫序列，還原成原字元方便閱讀
+function ConvertTo-JsonText {
+    param($Value)
+    return ($Value | ConvertTo-Json -Depth 5) -replace ('\\' + 'u003c'), '<' -replace ('\\' + 'u003e'), '>'
+}
+
+# 讀 .env 裡的一個值（不執行檔案內容）
+function Get-EnvValue {
+    param([string]$Name)
+    $line = Get-Content -LiteralPath (Join-Path $PSScriptRoot '.env') | Where-Object { $_ -like "$Name=*" } | Select-Object -Last 1
+    if ($line) { return $line.Substring($Name.Length + 1).Trim() }
+    return ''
+}
+
+if ($Docker -and $Service) { throw '-Docker 和 -Service 只能選一個' }
+if ($HostName -match '\s') { throw '-HostName 不能包含空白' }
+if (-not $HostName -and ($Port -or $Username)) { throw '-Port／-Username 要和 -HostName 一起使用' }
+if ($Service -and $HostName) { throw '-Service 模式不用 -HostName；機器人由 AI 透過 bot-create 建立' }
 
 $root = $PSScriptRoot
 Push-Location $root
 try {
+    # ---------------- 中央服務 ----------------
+    if ($Service) {
+        Assert-Docker
+        & docker compose version *> $null
+        if ($LASTEXITCODE -ne 0) { throw '需要 Docker Compose v2（docker compose）' }
+
+        $envFile = Join-Path $root '.env'
+        if (Test-Path -LiteralPath $envFile) {
+            Write-Host '==> 使用現有的 .env（不會覆寫）'
+            if (-not (Get-EnvValue 'ABMBT_TOKEN')) { throw '.env 裡的 ABMBT_TOKEN 是空的' }
+        }
+        else {
+            Write-Host '==> 建立 .env 並產生 token'
+            $bytes = New-Object byte[] 32
+            [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+            $token = -join ($bytes | ForEach-Object { $_.ToString('x2') })
+            $content = (Get-Content -LiteralPath (Join-Path $root '.env.example')) -replace '^ABMBT_TOKEN=.*$', "ABMBT_TOKEN=$token"
+            # 不含 BOM 的 UTF-8、LF 換行，Docker Compose 才讀得正確
+            [System.IO.File]::WriteAllText($envFile, (($content -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding $false))
+            Remove-Variable token, bytes
+        }
+
+        Invoke-Step '建置並啟動服務（docker compose up -d --build）' docker @('compose', 'up', '-d', '--build')
+
+        $svcPort = Get-EnvValue 'ABMBT_PORT'
+        if (-not $svcPort) { $svcPort = '3308' }
+        Write-Host -NoNewline '==> 等待服務就緒'
+        $ready = $false
+        for ($i = 0; $i -lt 30; $i++) {
+            & docker compose exec -T abmbt node -e 'fetch(`http://127.0.0.1:3308/health`).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))' *> $null
+            if ($LASTEXITCODE -eq 0) { $ready = $true; break }
+            Write-Host -NoNewline '.'
+            Start-Sleep -Seconds 1
+        }
+        Write-Host ''
+        if (-not $ready) { throw '服務 30 秒內沒有就緒，請看 docker compose logs' }
+
+        $entry = [ordered]@{
+            type    = 'http'
+            url     = "http://<這台主機的位址>:$svcPort/mcp"
+            headers = [ordered]@{ Authorization = 'Bearer ${ABMBT_TOKEN}' }
+        }
+        Write-Host ''
+        Write-Host "==> 服務已啟動：http://<這台主機的位址>:$svcPort/mcp"
+        Write-Host "    token 存在 $envFile 的 ABMBT_TOKEN（不要加入版本控制）。"
+        Write-Host ''
+        Write-Host '在每台 AI 所在的機器設定環境變數 ABMBT_TOKEN（值同 .env），再把下面的設定加進 .mcp.json：'
+        Write-Host ''
+        Write-Host (ConvertTo-JsonText @{ mcpServers = [ordered]@{ testdummy = $entry } })
+        Write-Host ''
+        Write-Host '其他用戶端見 docs/CLIENT-SETUP.md。停止服務：docker compose down'
+        return
+    }
+
+    # ---------------- stdio（本機 Node.js 或 docker run） ----------------
     if ($Docker) {
-        if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw '找不到 docker' }
-        & docker info *> $null
-        if ($LASTEXITCODE -ne 0) { throw 'Docker daemon 沒有在執行' }
+        Assert-Docker
         Invoke-Step "建置 Docker 映像檔 $Image（會一併執行單元測試）" docker @('build', '-t', $Image, '.')
         $command = 'docker'
         $baseArgs = @('run', '-i', '--rm', $Image)
@@ -57,17 +137,19 @@ finally {
     Pop-Location
 }
 
-$name = $Username.ToLower().Replace('_', '-')
-$entry = [ordered]@{
-    command = $command
-    args    = @($baseArgs + @('--host', $HostName, '--port', $Port, '--username', $Username))
+$botArgs = @()
+if ($HostName) {
+    $botArgs += @('--host', $HostName)
+    if ($Port) { $botArgs += @('--port', [string]$Port) }
+    if ($Username) { $botArgs += @('--username', $Username) }
 }
-$json = @{ mcpServers = [ordered]@{ $name = $entry } } | ConvertTo-Json -Depth 5
+$entry = [ordered]@{ command = $command; args = @($baseArgs + $botArgs) }
 
 Write-Host ''
 Write-Host '==> 完成。把下面的設定加進 AI 用戶端（例如 Claude Code 的 .mcp.json）：'
 Write-Host ''
-Write-Host $json
+Write-Host (ConvertTo-JsonText @{ mcpServers = [ordered]@{ testdummy = $entry } })
 Write-Host ''
+if (-not $HostName) { Write-Host '沒有指定 -HostName：AI 會用 bot-create 工具自己決定要連哪台伺服器、用什麼名稱。' }
+if ($Docker) { Write-Host '提醒：伺服器跑在同一台電腦上時，位址要用 host.docker.internal。' }
 Write-Host '其他用戶端與注意事項見 docs/CLIENT-SETUP.md。'
-if ($Docker) { Write-Host '提醒：伺服器跑在同一台電腦上時，-HostName 要用 host.docker.internal。' }

@@ -3,6 +3,7 @@
 | 檔案 | 摘要 | 關鍵字 |
 |------|------|--------|
 | `decisions/initial-scope.md` | 自製精簡版而非 fork minecraft-mcp-server 的理由與首批工具範圍 | scope, mineflayer, tools, fork |
+| `decisions/central-service.md` | 中央服務：多機器人 registry、閒置回收、HTTP（無 session、共用 token、不限制目標）、使用者的取捨與實測 | central, service, http, registry, idle, token, compose, bot-create |
 | `decisions/docker.md` | Docker 部署：stdio + docker run -i、多階段建置、映像檔內的授權檔、驗證結果 | docker, image, container, deploy, stdio |
 | `decisions/licensing.md` | AGPL-3.0-or-later、第三方授權清單產生與檢查方式、vec3/railroad-diagrams 例外、AGPL §13 | license, agpl, spdx, third-party, notices, vec3 |
 | `verification/initial-build.md` | 首版建置、單元測試、MCP smoke test 結果、npm audit | test, smoke, build, audit |

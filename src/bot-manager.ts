@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import mineflayer from 'mineflayer';
 import type { Bot } from 'mineflayer';
-import type { AppConfig } from './config.js';
 import type { Logger } from './logger.js';
 import type { MessageLog, MessageType } from './message-log.js';
 import { toComponentJson, toPlainText } from './text.js';
@@ -9,6 +8,15 @@ import { toComponentJson, toPlainText } from './text.js';
 const MAX_RECONNECT_DELAY_MS = 60_000;
 
 export type BotState = 'connecting' | 'online' | 'offline';
+
+export interface BotOptions {
+  host: string;
+  port: number;
+  username: string;
+  /** Minecraft version string, or undefined for auto-detect. */
+  version: string | undefined;
+  reconnectDelayMs: number;
+}
 
 export class BotManager {
   private bot: Bot | null = null;
@@ -21,7 +29,7 @@ export class BotManager {
   private _lastDisconnectReason: string | null = null;
 
   constructor(
-    private readonly config: AppConfig,
+    readonly config: BotOptions,
     private readonly log: MessageLog,
     private readonly logger: Logger,
   ) {}

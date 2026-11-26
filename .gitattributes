@@ -1,2 +1,4 @@
-# shell 腳本在 Windows 上 checkout 也要保持 LF，否則 Linux/macOS 無法執行
+# 這些檔案在 Windows 上 checkout 也要保持 LF，否則 Linux/macOS 或 Docker 讀取會出錯
 *.sh text eol=lf
+.env.example text eol=lf
+compose.yaml text eol=lf

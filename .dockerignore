@@ -11,7 +11,8 @@ scripts/
 
 # 本機設定與 agent 目錄，可能含 token
 .mcp.json
-.env*
+.env
+.env.*
 .claude/
 .codex/
 .gemini/
