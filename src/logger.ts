@@ -17,7 +17,7 @@ export class Logger {
   private write(level: LogLevel, message: string, extra?: unknown): void {
     if (order[level] < order[this.minLevel]) return;
     const line = `[${new Date().toISOString()}] [${level.toUpperCase()}] ${this.prefix}${message}`;
-    // stderr only: stdout belongs to the MCP transport.
+    // stderr, like other diagnostics; `docker compose logs` shows both streams.
     if (extra === undefined) process.stderr.write(line + '\n');
     else process.stderr.write(line + ' ' + formatExtra(extra) + '\n');
   }

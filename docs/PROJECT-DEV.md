@@ -6,10 +6,10 @@
 
 ## 架構
 
-單一 Node.js 程序，可以同時管理多個機器人：
+單一 Node.js 程序（以 Docker Compose 常駐），可以同時管理多個機器人，所有 AI 用戶端共用：
 
 ```
-AI 用戶端 ──stdio 或 HTTP（JSON-RPC）──► McpServer（@modelcontextprotocol/sdk）
+AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@modelcontextprotocol/sdk）
                                            │  tools.ts
                                            ▼
                                       BotRegistry（名稱 → 機器人，閒置回收）
@@ -21,8 +21,9 @@ AI 用戶端 ──stdio 或 HTTP（JSON-RPC）──► McpServer（@modelconte
                               MessageLog（環形緩衝，id 游標，waitFor）
 ```
 
-- **HTTP 模式**是正式的部署方式（見下一點）；**stdio 模式**只留給開發與除錯（smoke test、在本機直接接 AI 用戶端），使用者文件不介紹。stdio 模式先連上 stdio transport；有 `--host` 時建立一個初始機器人。stdin 關閉時（用戶端結束）讓所有機器人離線，然後結束程序。stdout 只給 MCP 的 JSON-RPC 使用。`stdio-guard.ts` 會把所有 `console.*` 導向 stderr，必須是第一個 import；要輸出 log 請用 `Logger`，不要直接寫 `process.stdout`。
-- **HTTP 模式**（`--http`，compose 以此啟動）：`http-server.ts` 在 `/mcp` 提供 Streamable HTTP。採**無 session** 模式：每個 POST 都建立新的 `McpServer` 與 transport，請求結束就關閉；機器人存在共用的 `BotRegistry` 裡，不屬於任何 MCP session，所以 AI 重新連線後還能操作原本的機器人。驗證方式是比對 `Authorization: Bearer` 與環境變數 `ABMBT_TOKEN`（雜湊後用 `timingSafeEqual`），token 不會寫進 log。
+- `http-server.ts` 在 `/mcp` 提供 Streamable HTTP。採**無 session** 模式：每個 POST 都建立新的 `McpServer` 與 transport，請求結束就關閉；機器人存在共用的 `BotRegistry` 裡，不屬於任何 MCP session，所以 AI 重新連線後還能操作原本的機器人。驗證方式是比對 `Authorization: Bearer` 與環境變數 `ABMBT_TOKEN`（雜湊後用 `timingSafeEqual`），token 不會寫進 log。
+- 只支援 HTTP，沒有 stdio transport。log 寫到 stderr，用 `docker compose logs` 查看。
+- 機器人是所有用戶端共用的，所以操作類工具的 `bot` 參數一律必填，避免 AI 誤操作到別人的機器人。
 - 不處理任何帳號憑證（固定使用 `auth: 'offline'`）。
 - 機器人用名稱識別（不分大小寫）；同一個程序裡名稱不能重複，因為同名的離線帳號連到同一台伺服器會互踢。
 
@@ -32,7 +33,7 @@ AI 用戶端 ──stdio 或 HTTP（JSON-RPC）──► McpServer（@modelconte
 |---|---|
 | `src/` | 程式碼（見下表） |
 | `src/test/` | 單元測試（`node:test`） |
-| `scripts/smoke.mjs` | MCP 端到端 smoke test：以 stdio 啟動 `dist/main.js`（或 `SMOKE_CMD` 指定的指令），或以 `SMOKE_URL` 連到 HTTP 服務，依序呼叫 `CALLS` 環境變數中的工具 |
+| `scripts/smoke.mjs` | MCP 端到端 smoke test：以 HTTP 連到執行中的服務（token 取自 `ABMBT_TOKEN`），依序呼叫 `CALLS` 環境變數中的工具 |
 | `setup.sh`、`setup.ps1` | 部署腳本：產生 `.env`（不存在時）、`docker compose up -d --build`、等待就緒，最後印出 MCP 設定範例；兩支腳本的行為要保持一致 |
 | `.gitattributes` | 讓 `*.sh`、`compose.yaml`、`.env.example` 一律以 LF 換行 |
 | `compose.yaml`、`.env.example` | 中央服務的 Docker Compose 設定；實際設定在 `.env`（含 token，不進版本控制） |
@@ -46,11 +47,10 @@ AI 用戶端 ──stdio 或 HTTP（JSON-RPC）──► McpServer（@modelconte
 
 | 檔案 | 職責 |
 |---|---|
-| `src/main.ts` | 進入點：解析參數、建立 `BotRegistry`、依模式啟動 stdio 或 HTTP、處理關閉；MCP `instructions`（含原始碼位置） |
-| `src/bot-registry.ts` | 多個機器人的建立、查找（只有一個時可省略名稱）、移除、數量上限、閒置回收 |
-| `src/http-server.ts` | HTTP 模式：`/mcp`（token 驗證、無 session）、`/health` |
-| `src/stdio-guard.ts` | 把所有 `console.*` 導向 stderr |
-| `src/config.ts` | CLI 參數解析與驗證（使用 `node:util` 的 `parseArgs`） |
+| `src/main.ts` | 進入點：解析參數、建立 `BotRegistry`、啟動 HTTP 服務、處理關閉（SIGTERM）；MCP `instructions`（含原始碼位置） |
+| `src/bot-registry.ts` | 多個機器人的建立、依名稱查找、移除、數量上限、閒置回收 |
+| `src/http-server.ts` | HTTP 服務：`/mcp`（token 驗證、無 session）、`/health` |
+| `src/config.ts` | 參數解析與驗證（`node:util` 的 `parseArgs`；token 取自 `ABMBT_TOKEN`）。參數：`--listen`（預設 `127.0.0.1:3308`）、`--max-bots`、`--idle-timeout`（分鐘）、`--max-messages`、`--reconnect-delay`、`--log-level`；compose 從 `.env` 帶入 |
 | `src/logger.ts` | 只寫 stderr 的 logger |
 | `src/bot-manager.ts` | 單一機器人的 mineflayer 連線生命週期（連線、自動重連、手動斷線與重連），並把收到的訊息與事件寫進 `MessageLog` |
 | `src/message-log.ts` | 有容量上限的訊息紀錄：id 游標查詢、`waitFor` |
@@ -64,11 +64,13 @@ npm run build   # tsc 編譯到 dist/
 npm test        # 執行 dist/test/ 下的單元測試（需要先 build）
 ```
 
-smoke test（需要先 build；以 stdio 直接啟動 `dist/main.js`）：
+不用 Docker、直接在本機跑服務（需要先 build）：
 
-```powershell
-$env:CALLS='[["bot-status",{}],["run-command",{"command":"/help"}]]'; node scripts/smoke.mjs --host <主機> --port <遊戲埠> --username TestDummy_9
+```sh
+ABMBT_TOKEN=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))") node dist/main.js
 ```
+
+smoke test 見下方「測試中央服務」。
 
 部署腳本的注意事項：
 
@@ -82,7 +84,7 @@ $env:CALLS='[["bot-status",{}],["run-command",{"command":"/help"}]]'; node scrip
 ```sh
 ABMBT_BIND=127.0.0.1 ABMBT_IDLE_TIMEOUT=1 ./setup.sh
 export ABMBT_TOKEN=$(sed -n 's/^ABMBT_TOKEN=//p' .env)
-SMOKE_URL=http://127.0.0.1:3308/mcp CALLS='[["bot-list",{}]]' node scripts/smoke.mjs
+CALLS='[["bot-create",{"host":"<主機>","port":<遊戲埠>,"username":"TestDummy_9"}],["run-command",{"bot":"TestDummy_9","command":"/help"}]]' node scripts/smoke.mjs
 docker compose down
 ```
 
@@ -105,7 +107,7 @@ Docker 映像檔的注意事項：
 
 - 允許的授權定義在 `scripts/licenses.mjs` 的 `ALLOWED`，都與 AGPL v3 相容。授權不在清單內的套件，要先人工審查：確認相容時加進 `EXCEPTIONS` 並附上說明，同時更新 `THIRD_PARTY_NOTICES.md`；不相容就不能使用。
 - Docker 映像檔和原始碼不同，裡面包含 Node.js 執行環境、Alpine 套件和 `node_modules`，散布映像檔就等於重新散布這些第三方元件。映像檔裡要保留 `LICENSE`、`THIRD_PARTY_NOTICES.md`、`licenses/`，並以 OCI label 標明授權與原始碼位置。要公開發布映像檔前，先確認 Node.js 與基底映像檔的授權義務。
-- **AGPL §13**：HTTP 模式讓其他人透過網路使用本程式，所以必須提供取得原始碼的方式。目前在 MCP 的 `instructions` 裡附上原始碼網址（`main.ts` 的 `SOURCE_URL`），映像檔也有 OCI label。修改程式後對外提供服務時，網址要指向修改後的原始碼。
+- **AGPL §13**：服務讓其他人透過網路使用本程式，所以必須提供取得原始碼的方式。目前在 MCP 的 `instructions` 裡附上原始碼網址（`main.ts` 的 `SOURCE_URL`），映像檔也有 OCI label。修改程式後對外提供服務時，網址要指向修改後的原始碼。
 - 參考其他專案的設計時，不要直接複製程式碼。如果真的需要引入第三方程式碼，要保留原本的版權與授權聲明，並記錄在 `THIRD_PARTY_NOTICES.md`。
 
 ## 訊息來源

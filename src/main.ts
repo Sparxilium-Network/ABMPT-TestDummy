@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import './stdio-guard.js';
 import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { parseConfig, type AppConfig } from './config.js';
 import { Logger } from './logger.js';
 import { BotRegistry } from './bot-registry.js';
@@ -18,9 +16,10 @@ const SOURCE_URL = 'https://github.com/Sparxilium-Network/ABMBT-TestDummy';
 function instructions(config: AppConfig): string {
   const idle = config.idleTimeoutMs > 0 ? ` Bots idle for ${Math.round(config.idleTimeoutMs / 60_000)} min are removed.` : '';
   return (
-    'Minecraft test bots for plugin development. Create a bot with bot-create (host, port, username), then use ' +
+    'Shared Minecraft test bots for plugin development. Create a bot with bot-create (host, port, username), then use ' +
     'run-command / read-chat / wait-for-message / get-window / click-window with "bot" set to its username. ' +
     'read-chat returns server/system messages, action bar and titles, not only player chat. ' +
+    'All clients of this service share the same bots, so pick distinctive names. ' +
     `Use bot-list to see existing bots and bot-remove when done (at most ${config.maxBots} bots).${idle} ` +
     `Source code (AGPL-3.0-or-later): ${SOURCE_URL}`
   );
@@ -45,31 +44,22 @@ async function main(): Promise<void> {
     return server;
   };
 
+  const server = await startHttpServer({ ...config.listen, token: config.token }, createMcpServer, logger);
+  const { host, port } = config.listen;
+  logger.info(`${pkg.name} ${pkg.version} listening on http://${host.includes(':') ? `[${host}]` : host}:${port}/mcp`);
+
   let shuttingDown = false;
   const shutdown = (why: string): void => {
     if (shuttingDown) return;
     shuttingDown = true;
     logger.info(`Shutting down (${why})`);
     registry.shutdown();
+    server.close();
+    server.closeAllConnections();
     setTimeout(() => process.exit(0), 300).unref();
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
-
-  if (config.http) {
-    const { host, port } = config.http;
-    await startHttpServer(config.http, createMcpServer, logger);
-    logger.info(`${pkg.name} ${pkg.version} MCP service listening on http://${host.includes(':') ? `[${host}]` : host}:${port}/mcp`);
-  } else {
-    process.stdin.on('end', () => shutdown('stdin closed'));
-    process.stdin.on('close', () => shutdown('stdin closed'));
-    await createMcpServer().connect(new StdioServerTransport());
-    logger.info(`${pkg.name} ${pkg.version} MCP server ready`);
-  }
-
-  if (config.host) {
-    registry.create({ host: config.host, port: config.port, username: config.username, version: config.version });
-  }
 }
 
 process.on('uncaughtException', (err) => {

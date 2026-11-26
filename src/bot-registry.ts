@@ -3,7 +3,7 @@ import { BotManager } from './bot-manager.js';
 import type { Logger } from './logger.js';
 import { MessageLog } from './message-log.js';
 
-export const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
+const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 
 export interface RegistryOptions {
   maxBots: number;
@@ -84,24 +84,15 @@ export class BotRegistry {
     return entry;
   }
 
-  /**
-   * Looks a bot up and marks it as used. `name` may be omitted when exactly one bot exists.
-   */
-  get(name: string | undefined): BotEntry {
-    let entry: BotEntry | undefined;
-    if (name === undefined || name === '') {
-      if (this.bots.size === 1) entry = this.bots.values().next().value;
-      else if (this.bots.size === 0) throw new Error('No bot exists yet. Create one with bot-create.');
-      else throw new Error(`Several bots exist (${this.names().join(', ')}); pass "bot" to choose one.`);
-    } else {
-      entry = this.bots.get(name.toLowerCase());
-      if (!entry) {
-        const known = this.names();
-        throw new Error(`No bot named "${name}".` + (known.length ? ` Existing bots: ${known.join(', ')}.` : ' Create one with bot-create.'));
-      }
+  /** Looks a bot up by name and marks it as used (this is what keeps it from being reclaimed). */
+  get(name: string): BotEntry {
+    const entry = this.bots.get(name.toLowerCase());
+    if (!entry) {
+      const known = this.names();
+      throw new Error(`No bot named "${name}".` + (known.length ? ` Existing bots: ${known.join(', ')}.` : ' Create one with bot-create.'));
     }
-    entry!.lastUsed = Date.now();
-    return entry!;
+    entry.lastUsed = Date.now();
+    return entry;
   }
 
   list(): BotEntry[] {
@@ -128,8 +119,10 @@ export class BotRegistry {
     return this.list().map((e) => e.name);
   }
 
-  private reapIdle(): void {
-    const cutoff = Date.now() - this.options.idleTimeoutMs;
+  /** Removes bots unused for longer than idleTimeoutMs. Runs on a timer; `now` is injectable for tests. */
+  reapIdle(now = Date.now()): void {
+    if (this.options.idleTimeoutMs <= 0) return;
+    const cutoff = now - this.options.idleTimeoutMs;
     for (const entry of this.list()) {
       if (entry.lastUsed < cutoff) {
         const minutes = Math.round(this.options.idleTimeoutMs / 60_000);

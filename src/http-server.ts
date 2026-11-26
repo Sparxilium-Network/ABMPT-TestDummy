@@ -6,6 +6,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import type { Logger } from './logger.js';
 
 const MAX_BODY_BYTES = 1024 * 1024;
+const MAX_DRAIN_BYTES = 16 * 1024 * 1024;
 
 export interface HttpOptions {
   host: string;
@@ -57,9 +58,20 @@ export function startHttpServer(
       return;
     }
 
+    let raw: string;
+    try {
+      raw = await readBody(req);
+    } catch (e) {
+      if (e instanceof BodyTooLarge) {
+        sendJson(res, 413, rpcError(e.message));
+      } else {
+        req.destroy();
+      }
+      return;
+    }
     let body: unknown;
     try {
-      body = JSON.parse(await readBody(req));
+      body = JSON.parse(raw);
     } catch (e) {
       sendJson(res, 400, rpcError(`Invalid request body: ${(e as Error).message}`, -32700));
       return;
@@ -95,20 +107,34 @@ function authorized(header: string | undefined, expected: Buffer): boolean {
   return timingSafeEqual(digest(match[1]!.trim()), expected);
 }
 
+class BodyTooLarge extends Error {
+  constructor() {
+    super(`Request body larger than ${MAX_BODY_BYTES} bytes`);
+  }
+}
+
+/**
+ * Reads the body up to MAX_BODY_BYTES. A larger body is drained and discarded
+ * so the 413 response reaches the client (closing early resets the connection);
+ * beyond MAX_DRAIN_BYTES the connection is dropped. Only runs after the token check.
+ */
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
     req.on('data', (chunk: Buffer) => {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
-        reject(new Error(`larger than ${MAX_BODY_BYTES} bytes`));
+      if (size > MAX_DRAIN_BYTES) {
         req.destroy();
-        return;
+        reject(new Error('request body far too large'));
+      } else if (size <= MAX_BODY_BYTES) {
+        chunks.push(chunk);
       }
-      chunks.push(chunk);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('end', () => {
+      if (size > MAX_BODY_BYTES) reject(new BodyTooLarge());
+      else resolve(Buffer.concat(chunks).toString('utf8'));
+    });
     req.on('error', reject);
   });
 }

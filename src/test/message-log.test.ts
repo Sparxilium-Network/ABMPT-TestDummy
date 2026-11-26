@@ -62,3 +62,11 @@ test('global-flag regexes do not skip matches', () => {
   log.add({ type: 'system', text: 'abc' });
   assert.equal(log.query({ pattern: /abc/g }).entries.length, 2);
 });
+
+test('formatEntry does not repeat a sender already shown in the text', async () => {
+  const { formatEntry } = await import('../message-log.js');
+  const base = { id: 1, time: 't', type: 'chat' as const };
+  assert.equal(formatEntry({ ...base, sender: 'Bob', text: '<Bob> hi' }), '#1 t [chat] <Bob> hi');
+  assert.equal(formatEntry({ ...base, sender: 'Bob', text: '[VIP] Bob: hi' }), '#1 t [chat] <Bob> [VIP] Bob: hi');
+  assert.equal(formatEntry({ ...base, type: 'system', text: 'Saved.' }), '#1 t [system] Saved.');
+});

@@ -14,9 +14,9 @@ const typesSchema = z
 const matchSchema = z.string().max(500).optional().describe('JavaScript regular expression tested against the plain text.');
 const botSchema = z
   .string()
+  .min(1)
   .max(16)
-  .optional()
-  .describe('Bot username (from bot-create / bot-list). May be omitted when exactly one bot exists.');
+  .describe('Bot username (from bot-create / bot-list). Bots are shared by all clients of this service.');
 const ignoreCaseSchema = z.boolean().optional().describe('Case-insensitive match. Default false.');
 
 function ok(text: string): CallToolResult {
@@ -398,7 +398,8 @@ function registerBotTools(server: McpServer, registry: BotRegistry): void {
     {
       description:
         'Create a test bot that joins a Minecraft server (offline-mode login) and wait until it has spawned. ' +
-        'The username identifies the bot in every other tool ("bot" parameter).' +
+        'The username identifies the bot in every other tool ("bot" parameter). Bots are shared by all clients, and ' +
+        'another client joining the same server with the same name kicks this bot, so pick a distinctive name.' +
         idleNote,
       inputSchema: {
         host: z.string().min(1).max(253).describe('Server host name or IP.'),

@@ -1,11 +1,16 @@
 # ABMBT-TestDummy
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`59f11ac`
+> 最後修改：2026-11-27 ｜ 基於 commit：`35591f1`
 
 > [!WARNING]
 > **請勿用於生產環境。** 本專案是開發時使用的測試工具。機器人以離線模式（`online-mode=false`）登入，不做任何帳號驗證；AI 可以用機器人的身分執行它權限內的任何指令。服務是純 HTTP、所有 AI 共用一個 token，而且不限制機器人能連線的主機。請只在受信任的開發用區網中使用，只連線到開發用的測試伺服器，不要把服務的埠開放到網際網路。
 
 讓 AI 以真實玩家的身分測試插件。AI（Claude Code、Codex CLI、Gemini CLI 等）透過 MCP 建立 Minecraft 機器人、自己決定要連哪台測試伺服器，執行指令，並讀取伺服器傳給玩家的所有訊息，包括系統訊息、指令回饋、插件訊息、action bar、title；也可以查看背包、操作插件 GUI、測試進出伺服器。
+
+> [!NOTE]
+> **本工具不適合一般使用者。** 它是給團隊做大規模插件測試用的：以 Docker 部署成區網內的中央服務，讓多個 AI 同時建立、共用多個測試機器人，並自動回收閒置的機器人。部署和維運都需要 Docker 與網路的基本知識。
+>
+> 如果你只是想讓自己的 AI 在 Minecraft 裡操作一個機器人，推薦使用 [yuniko-software/minecraft-mcp-server](https://github.com/yuniko-software/minecraft-mcp-server)：用 `npx` 就能直接在本機執行，不需要部署服務，功能也更完整（移動、挖掘、建造、合成等）。
 
 建議與 [ABMPT](https://github.com/Sparxilium-Network/ABMPT-MCP) 搭配使用：ABMPT 負責部署插件與管理伺服器，ABMBT-TestDummy 負責從玩家端驗證結果。兩者都以 Docker 部署成區網內的中央服務，讓多個 AI 共用。
 

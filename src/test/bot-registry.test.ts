@@ -13,16 +13,14 @@ function registry(overrides: Partial<RegistryOptions> = {}): BotRegistry {
   return new BotRegistry({ maxBots: 3, maxMessages: 50, reconnectDelayMs: 60_000, idleTimeoutMs: 0, ...overrides }, logger);
 }
 
-test('get resolves by name case-insensitively and defaults to the only bot', () => {
+test('get resolves by name case-insensitively and lists known bots on a miss', () => {
   const r = registry();
   try {
-    assert.throws(() => r.get(undefined), /No bot exists/);
+    assert.throws(() => r.get('Alpha_1'), /No bot named "Alpha_1"\. Create one with bot-create/);
     r.create({ ...target, username: 'Alpha_1' });
-    assert.equal(r.get(undefined).name, 'Alpha_1');
-    assert.equal(r.get('alpha_1').name, 'Alpha_1');
     r.create({ ...target, username: 'Beta_1' });
-    assert.throws(() => r.get(undefined), /Several bots exist \(Alpha_1, Beta_1\)/);
-    assert.throws(() => r.get('Gamma'), /No bot named "Gamma"/);
+    assert.equal(r.get('alpha_1').name, 'Alpha_1');
+    assert.throws(() => r.get('Gamma'), /No bot named "Gamma"\. Existing bots: Alpha_1, Beta_1/);
   } finally {
     r.shutdown();
   }
@@ -46,16 +44,30 @@ test('create rejects duplicates, bad names and the bot limit', () => {
   }
 });
 
-test('idle bots are removed, used bots are kept', async () => {
-  const r = registry({ idleTimeoutMs: 200 });
+test('idle bots are removed, used bots are kept', () => {
+  const r = registry({ idleTimeoutMs: 60_000 });
   try {
-    r.create({ ...target, username: 'Idle_1' });
-    r.create({ ...target, username: 'Busy_1' });
-    for (let i = 0; i < 6; i++) {
-      await new Promise((res) => setTimeout(res, 60));
-      r.get('Busy_1');
-    }
+    const idle = r.create({ ...target, username: 'Idle_1' });
+    const busy = r.create({ ...target, username: 'Busy_1' });
+    const t0 = idle.lastUsed;
+    busy.lastUsed = t0 + 50_000; // a tool call 50 s later
+    r.reapIdle(t0 + 60_000); // exactly at the limit: nothing removed yet
+    assert.equal(r.size, 2);
+    r.reapIdle(t0 + 60_001);
     assert.deepEqual(r.list().map((e) => e.name), ['Busy_1']);
+    r.reapIdle(t0 + 110_001);
+    assert.equal(r.size, 0);
+  } finally {
+    r.shutdown();
+  }
+});
+
+test('idle timeout 0 never removes bots', () => {
+  const r = registry({ idleTimeoutMs: 0 });
+  try {
+    r.create({ ...target, username: 'Keep_1' });
+    r.reapIdle(Date.now() + 365 * 24 * 3600_000);
+    assert.equal(r.size, 1);
   } finally {
     r.shutdown();
   }

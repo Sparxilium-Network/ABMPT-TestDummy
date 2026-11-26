@@ -32,6 +32,8 @@ test('health is public, /mcp requires the bearer token', async () => {
     const auth = { ...headers, Authorization: `Bearer ${token}` };
     assert.equal((await fetch(`${base}/mcp`, { headers: auth })).status, 405);
     assert.equal((await fetch(`${base}/mcp`, { method: 'POST', headers: auth, body: '{' })).status, 400);
+    const big = await fetch(`${base}/mcp`, { method: 'POST', headers: auth, body: 'a'.repeat(2 * 1024 * 1024) });
+    assert.equal(big.status, 413);
     const ok = await fetch(`${base}/mcp`, { method: 'POST', headers: auth, body: init });
     assert.equal(ok.status, 200);
     assert.match(await ok.text(), /"serverInfo"/);

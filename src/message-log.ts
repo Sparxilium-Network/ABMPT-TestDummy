@@ -110,6 +110,8 @@ export function matches(e: LogEntry, f: Filter): boolean {
 }
 
 export function formatEntry(e: LogEntry): string {
-  const who = e.sender ? ` <${e.sender}>` : '';
+  // Vanilla chat text already starts with "<name>"; only add the sender when the
+  // server's chat format does not show it that way.
+  const who = e.sender && !e.text.startsWith(`<${e.sender}>`) ? ` <${e.sender}>` : '';
   return `#${e.id} ${e.time} [${e.type}]${who} ${e.text}`;
 }

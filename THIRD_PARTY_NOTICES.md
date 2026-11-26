@@ -30,7 +30,7 @@ ABMBT-TestDummy 本身以 GNU Affero General Public License v3.0 或更新版本
 
 ## 設計參考
 
-工具設計參考了 [yuniko-software/minecraft-mcp-server](https://github.com/yuniko-software/minecraft-mcp-server)（Apache-2.0），例如以 stdio 提供 MCP 工具、把 console 輸出導離 stdout。本專案的程式碼是重新撰寫的，沒有複製它的原始碼。
+工具設計參考了 [yuniko-software/minecraft-mcp-server](https://github.com/yuniko-software/minecraft-mcp-server)（Apache-2.0），例如以 MCP 工具包裝 mineflayer 的連線與聊天處理。本專案的程式碼是重新撰寫的，沒有複製它的原始碼。
 
 ## 測試用插件
 

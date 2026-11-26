@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# ABMBT-TestDummy：以 MCP 提供的 Minecraft 測試機器人。
-# 以 compose.yaml 部署成中央服務（--http，需要 ABMBT_TOKEN）；用 setup.sh／setup.ps1 啟動。
+# ABMBT-TestDummy：以 MCP（HTTP）提供的 Minecraft 測試機器人中央服務。
+# 以 compose.yaml 部署成中央服務（需要 ABMBT_TOKEN）；用 setup.sh／setup.ps1 啟動。
 
 ARG NODE_VERSION=26-alpine
 
