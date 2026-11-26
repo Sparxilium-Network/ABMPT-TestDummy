@@ -1,67 +1,43 @@
 # ABMBT-TestDummy
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`0e652a0`
+> 最後修改：2026-11-27 ｜ 基於 commit：`133b3ee`
 
-給 Minecraft 插件開發用的測試機器人 MCP server。讓 AI Agent 以一個離線模式玩家的身分進入測試伺服器，執行指令、讀取伺服器回傳的所有訊息（包含系統訊息、指令回饋、action bar、title），並操作插件 GUI。
+> [!WARNING]
+> **請勿用於生產環境。** 本專案是開發時使用的測試工具。機器人以離線模式（`online-mode=false`）登入，不做任何帳號驗證；AI 可以用機器人的身分執行它權限內的任何指令。請只連線到開發用的測試伺服器。
 
-基於 [mineflayer](https://github.com/PrismarineJS/mineflayer) 4.39，支援的 Minecraft 版本以 mineflayer 為準。
+讓 AI 以真實玩家的身分測試插件。AI（Claude Code、Codex CLI、Gemini CLI 等）透過 MCP 控制一個 Minecraft 機器人進入測試伺服器，執行指令，並讀取伺服器傳給玩家的所有訊息，包括系統訊息、指令回饋、插件訊息、action bar、title；也可以查看背包、操作插件 GUI、測試進出伺服器。
 
-## 需求
+建議與 [ABMPT](https://github.com/Sparxilium-Network/ABMPT-MCP) 搭配使用：ABMPT 負責部署插件與管理伺服器，ABMBT-TestDummy 負責從玩家端驗證結果。
 
-- Node.js 22 以上
-- 開啟離線模式（`online-mode=false`）的測試伺服器
+基於 [mineflayer](https://github.com/PrismarineJS/mineflayer) 4.39，支援的 Minecraft 版本以 mineflayer 為準。較新的伺服器可以透過 ViaVersion/ViaBackwards 連線。
 
-## 安裝與建置
+## 安裝
 
-```powershell
+需要 Node.js 22 以上。
+
+```sh
+git clone <repo> ABMBT-TestDummy
+cd ABMBT-TestDummy
 npm install
 npm run build
 ```
 
-## 在 MCP client 中使用
+升級：先執行 `git pull`，再執行 `npm install && npm run build`，然後重新載入 AI 用戶端的 MCP server。
 
-以 Claude Code 的 `.mcp.json` 為例：
+詳細步驟：
 
-```json
-{
-  "mcpServers": {
-    "testdummy-1": {
-      "command": "node",
-      "args": ["C:/code/ABMBT-TestDummy/dist/main.js", "--host", "127.0.0.1", "--port", "25565", "--username", "TestDummy_1"]
-    }
-  }
-}
+- [設定 AI 用戶端](docs/CLIENT-SETUP.md)
+- [MCP 工具一覽](docs/MCP-TOOLS.md)
+
+## 使用
+
+以 stdio 模式啟動，每個程序對應一個機器人：
+
+```sh
+node dist/main.js --host <伺服器位址> --port <遊戲埠> --username TestDummy_1
 ```
 
-### 參數
-
-| 參數 | 預設值 | 說明 |
-|------|--------|------|
-| `--host` | `localhost` | 伺服器位址 |
-| `--port` | `25565` | 伺服器 port |
-| `--username` | `TestDummy` | 機器人名稱（3–16 個英數字或底線） |
-| `--version` | 自動偵測 | 指定 Minecraft 版本，例如 `1.21.11` |
-| `--max-messages` | `500` | 訊息紀錄保留筆數 |
-| `--reconnect-delay` | `3000` | 斷線後自動重連的初始等待時間（毫秒），之後指數退避，最長 60 秒 |
-| `--log-level` | `info` | `debug` / `info` / `warn` / `error`，輸出到 stderr |
-
-## 工具
-
-| 工具 | 用途 |
-|------|------|
-| `bot-status` | 連線狀態、座標、血量、遊戲模式、線上玩家、最新訊息 id |
-| `send-chat` | 發送聊天訊息或指令 |
-| `run-command` | 執行指令並回傳之後收到的訊息；可指定 `expect` 正規表示式等待特定回應 |
-| `read-chat` | 讀取訊息紀錄（玩家聊天、系統訊息、action bar、title、連線事件），可依 id、類型、正規表示式過濾 |
-| `wait-for-message` | 等待符合正規表示式的訊息 |
-| `list-inventory` | 列出背包物品（含自訂名稱與 lore） |
-| `get-window` | 查看目前開啟的容器／插件 GUI |
-| `click-window` | 點擊 GUI 中的格子 |
-| `close-window` | 關閉目前的 GUI |
-| `reconnect` | 重新進入伺服器 |
-| `disconnect` | 離開伺服器並停止自動重連 |
-
-開發相關說明見 [docs/PROJECT-DEV.md](docs/PROJECT-DEV.md)。
+需要多個機器人時，用不同的 `--username` 各啟動一個程序。
 
 ## 授權
 
