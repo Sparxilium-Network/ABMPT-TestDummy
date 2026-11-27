@@ -1,6 +1,6 @@
 # 開發說明
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`14d40f8`
+> 最後修改：2026-11-27 ｜ 基於 commit：`17facd1`
 
 相關文件：[設定 AI 用戶端](CLIENT-SETUP.md)、[MCP 工具一覽](MCP-TOOLS.md)。新增或修改工具時，要同步更新 MCP-TOOLS.md。
 
@@ -21,7 +21,7 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
                               MessageLog（環形緩衝，id 游標，waitFor）
 ```
 
-- `http-server.ts` 在 `/mcp` 提供 Streamable HTTP。採**無 session** 模式：每個 POST 都建立新的 `McpServer` 與 transport，請求結束就關閉；機器人存在共用的 `BotRegistry` 裡，不屬於任何 MCP session，所以 AI 重新連線後還能操作原本的機器人。驗證方式是比對 `Authorization: Bearer` 與環境變數 `ABMBT_TOKEN`（雜湊後用 `timingSafeEqual`），token 不會寫進 log。
+- `http-server.ts` 在 `/mcp` 提供 Streamable HTTP。採**無 session** 模式：每個 POST 都建立新的 `McpServer` 與 transport，請求結束就關閉；機器人存在共用的 `BotRegistry` 裡，不屬於任何 MCP session，所以 AI 重新連線後還能操作原本的機器人。驗證方式是比對 `Authorization: Bearer` 與環境變數 `ABMPT_TESTDUMMY_TOKEN`（雜湊後用 `timingSafeEqual`），token 不會寫進 log。
 - 只支援 HTTP，沒有 stdio transport。log 寫到 stderr，用 `docker compose logs` 查看。
 - 機器人是所有用戶端共用的，所以操作類工具的 `bot` 參數一律必填，避免 AI 誤操作到別人的機器人。
 - 不處理任何帳號憑證（固定使用 `auth: 'offline'`）。
@@ -33,7 +33,7 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 |---|---|
 | `src/` | 程式碼（見下表） |
 | `src/test/` | 單元測試（`node:test`） |
-| `scripts/smoke.mjs` | MCP 端到端 smoke test：以 HTTP 連到執行中的服務（token 取自 `ABMBT_TOKEN`），依序呼叫 `CALLS` 環境變數中的工具 |
+| `scripts/smoke.mjs` | MCP 端到端 smoke test：以 HTTP 連到執行中的服務（token 取自 `ABMPT_TESTDUMMY_TOKEN`），依序呼叫 `CALLS` 環境變數中的工具 |
 | `deploy/` | 部署目錄：`docker-compose.yml`、`setup.sh`（Linux／macOS）、`setup.ps1`（Windows）、`config/config.conf.example`；setup 產生的 `config/config.conf` 與 `secrets/token` 不進版本控制，也不進 build context（`.dockerignore`）。見 [DEPLOY.md](DEPLOY.md) |
 | `.gitattributes` | 讓 `*.sh`、`deploy/docker-compose.yml`、`deploy/config/*.example` 一律以 LF 換行 |
 | `Dockerfile`、`.dockerignore` | Docker 映像檔：建置階段編譯並跑單元測試，執行階段只含正式相依與 `dist/` |
@@ -49,7 +49,7 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 | `src/main.ts` | 進入點：解析參數、建立 `BotRegistry`、啟動 HTTP 服務、處理關閉（SIGTERM）；MCP `instructions`（含原始碼位置） |
 | `src/bot-registry.ts` | 多個機器人的建立、依名稱查找、移除、數量上限、閒置回收 |
 | `src/http-server.ts` | HTTP 服務：`/mcp`（token 驗證、無 session）、`/health` |
-| `src/config.ts` | 參數解析與驗證（`node:util` 的 `parseArgs`）。`--config` 讀 `key=value` 設定檔（未知的設定直接報錯；`config.version` 比 `CONFIG_VERSION` 新時拒絕啟動），命令列參數優先；token 取自 `--token-file`，沒有時取自環境變數 `ABMBT_TOKEN`（本機開發用）。參數：`--listen`（預設 `127.0.0.1:3308`）、`--max-bots`、`--idle-timeout`（分鐘）、`--max-messages`、`--reconnect-delay`、`--log-level`；部署時由映像檔的預設 `CMD` 指定 `--config`、`--token-file` |
+| `src/config.ts` | 參數解析與驗證（`node:util` 的 `parseArgs`）。`--config` 讀 `key=value` 設定檔（未知的設定直接報錯；`config.version` 比 `CONFIG_VERSION` 新時拒絕啟動），命令列參數優先；token 取自 `--token-file`，沒有時取自環境變數 `ABMPT_TESTDUMMY_TOKEN`（本機開發用）。參數：`--listen`（預設 `127.0.0.1:3308`）、`--max-bots`、`--idle-timeout`（分鐘）、`--max-messages`、`--reconnect-delay`、`--log-level`；部署時由映像檔的預設 `CMD` 指定 `--config`、`--token-file` |
 | `src/logger.ts` | 只寫 stderr 的 logger |
 | `src/bot-manager.ts` | 單一機器人的 mineflayer 連線生命週期（連線、自動重連、手動斷線與重連），並把收到的訊息與事件寫進 `MessageLog` |
 | `src/message-log.ts` | 有容量上限的訊息紀錄：id 游標查詢、`waitFor` |
@@ -66,7 +66,7 @@ npm test        # 執行 dist/test/ 下的單元測試（需要先 build）
 不用 Docker、直接在本機跑服務（需要先 build）：
 
 ```sh
-ABMBT_TOKEN=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))") node dist/main.js
+ABMPT_TESTDUMMY_TOKEN=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))") node dist/main.js
 ```
 
 smoke test 見下方「測試中央服務」。
@@ -85,7 +85,7 @@ smoke test 見下方「測試中央服務」。
 測試中央服務（在 `deploy/` 部署後，在專案根目錄執行；測試閒置回收時可以把 `config.conf` 的 `idle-timeout` 改成 1，再 `setup upgrade`）：
 
 ```sh
-export ABMBT_TOKEN=$(sudo cat deploy/secrets/token)
+export ABMPT_TESTDUMMY_TOKEN=$(sudo cat deploy/secrets/token)
 CALLS='[["bot-create",{"host":"<主機>","port":<遊戲埠>,"username":"TestDummy_9"}],["run-command",{"bot":"TestDummy_9","command":"/help"}]]' node scripts/smoke.mjs
 ```
 

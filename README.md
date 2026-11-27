@@ -1,6 +1,6 @@
-# ABMBT-TestDummy
+# ABMPT-TestDummy
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`14d40f8`
+> 最後修改：2026-11-27 ｜ 基於 commit：`17facd1`
 
 > [!WARNING]
 > **請勿用於生產環境。** 本專案是開發時使用的測試工具。機器人以離線模式（`online-mode=false`）登入，不做任何帳號驗證；AI 可以用機器人的身分執行它權限內的任何指令。服務是純 HTTP、所有 AI 共用一個 token，而且不限制機器人能連線的主機。請只在受信任的開發用區網中使用，只連線到開發用的測試伺服器，不要把服務的埠開放到網際網路。
@@ -12,7 +12,7 @@
 >
 > 如果你只是想讓自己的 AI 在 Minecraft 裡操作一個機器人，推薦使用 [yuniko-software/minecraft-mcp-server](https://github.com/yuniko-software/minecraft-mcp-server)：用 `npx` 就能直接在本機執行，不需要部署服務，功能也更完整（移動、挖掘、建造、合成等）。
 
-建議與 [ABMPT](https://github.com/Sparxilium-Network/ABMPT-MCP) 搭配使用：ABMPT 負責部署插件與管理伺服器，ABMBT-TestDummy 負責從玩家端驗證結果。兩者都以 Docker 部署成區網內的中央服務，讓多個 AI 共用。
+建議與 [ABMPT](https://github.com/Sparxilium-Network/ABMPT-MCP) 搭配使用：ABMPT 負責部署插件與管理伺服器，ABMPT-TestDummy 負責從玩家端驗證結果。兩者都以 Docker 部署成區網內的中央服務，讓多個 AI 共用。
 
 基於 [mineflayer](https://github.com/PrismarineJS/mineflayer) 4.39，支援的 Minecraft 版本以 mineflayer 為準。較新的伺服器可以透過 ViaVersion/ViaBackwards 連線。
 
@@ -21,8 +21,8 @@
 需要 Docker（含 Compose v2）。在要常駐服務的主機上：
 
 ```sh
-git clone <repo> ABMBT-TestDummy
-cd ABMBT-TestDummy/deploy
+git clone <repo> ABMPT-TestDummy
+cd ABMPT-TestDummy/deploy
 sudo ./setup.sh               # Windows：.\setup.ps1
 ```
 

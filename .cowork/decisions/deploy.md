@@ -4,7 +4,7 @@
 
 部署方式參考 Sparxilium-Network/GitStatus（使用者指示），全部放在 `deploy/`：
 
-- `docker-compose.yml`：固定 `name: abmbt-testdummy`（否則專案名稱會取目錄名 `deploy`）；埠號 `3308:3308` 直接寫在檔案裡；`host.docker.internal` 指向主機；`mem_limit: 1g`；`restart: unless-stopped`。
+- `docker-compose.yml`：固定 `name: abmpt-testdummy`（否則專案名稱會取目錄名 `deploy`）；埠號 `3308:3308` 直接寫在檔案裡；`host.docker.internal` 指向主機；`mem_limit: 1g`；`restart: unless-stopped`。
 - 設定：`config/config.conf`（`key=value`，帶 `config.version`），由 setup 從 `config.conf.example` 建立，格式改版時由 setup 升級既有檔案。以唯讀掛在 `/config/config.conf`。
 - token：`secrets/token` 檔案，以唯讀掛在 `/run/secrets`。不用 `.env` 或環境變數，所以 `docker inspect` 看不到。只在產生時顯示一次（同 GitStatus 對 webhook secret 的處理）。
 - 產生的 `config.conf` 與 `secrets/` 不進版本控制，`deploy/` 整個不進 build context。

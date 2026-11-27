@@ -1,4 +1,4 @@
-# ABMBT-TestDummy 服務設定。setup 會從這個範例建立 config.conf（不進版本控制）。
+# ABMPT-TestDummy 服務設定。setup 會從這個範例建立 config.conf（不進版本控制）。
 # 修改 config.conf 後，在 deploy 目錄執行 docker compose up -d --force-recreate 套用。
 # 埠號與綁定位址在 docker-compose.yml 的 ports 設定。
 

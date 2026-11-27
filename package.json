@@ -1,16 +1,16 @@
 {
-  "name": "abmbt-testdummy",
+  "name": "abmpt-testdummy",
   "version": "0.1.0",
   "description": "Minimal Minecraft bot MCP server for plugin development testing",
   "license": "AGPL-3.0-or-later",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Sparxilium-Network/ABMBT-TestDummy.git"
+    "url": "git+https://github.com/Sparxilium-Network/ABMPT-TestDummy.git"
   },
   "type": "module",
   "private": true,
   "bin": {
-    "abmbt-testdummy": "dist/main.js"
+    "abmpt-testdummy": "dist/main.js"
   },
   "engines": {
     "node": ">=22"

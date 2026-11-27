@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { parseConfig, parseConfigFile } from '../config.js';
 
 const TOKEN = 'x'.repeat(32);
-const env = { ABMBT_TOKEN: TOKEN };
+const env = { ABMPT_TESTDUMMY_TOKEN: TOKEN };
 
 function files(map: Record<string, string>) {
   return (p: string): string => {
@@ -13,9 +13,9 @@ function files(map: Record<string, string>) {
   };
 }
 
-test('token from ABMBT_TOKEN or a token file, at least 16 characters', () => {
-  assert.throws(() => parseConfig([], { env: {} }), /ABMBT_TOKEN/);
-  assert.throws(() => parseConfig([], { env: { ABMBT_TOKEN: 'short' } }), /shorter than 16/);
+test('token from ABMPT_TESTDUMMY_TOKEN or a token file, at least 16 characters', () => {
+  assert.throws(() => parseConfig([], { env: {} }), /ABMPT_TESTDUMMY_TOKEN/);
+  assert.throws(() => parseConfig([], { env: { ABMPT_TESTDUMMY_TOKEN: 'short' } }), /shorter than 16/);
   const fromFile = parseConfig(['--token-file', '/run/secrets/token'], { env: {}, readFile: files({ '/run/secrets/token': `${TOKEN}\n` }) });
   assert.equal(fromFile.token, TOKEN);
   assert.throws(() => parseConfig(['--token-file', '/missing'], { env, readFile: files({}) }), /Cannot read token file/);

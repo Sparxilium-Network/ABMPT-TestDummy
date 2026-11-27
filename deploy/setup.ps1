@@ -1,6 +1,6 @@
 ﻿# SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# ABMBT-TestDummy 中央服務的安裝與升級（Windows；Linux/macOS 用 setup.sh）。會處理：
+# ABMPT-TestDummy 中央服務的安裝與升級（Windows；Linux/macOS 用 setup.sh）。會處理：
 #   config/config.conf   不存在時從 config.conf.example 建立；舊格式升級到目前的 config.version
 #   secrets/token        AI 連線用的 token；不存在時產生（只顯示這一次）
 #   啟動服務並等待 /health
@@ -21,7 +21,7 @@ Set-Location -LiteralPath $PSScriptRoot
 
 # ValidateSet 會一直綁在參數變數上，所以另外用 $Mode 記錄模式
 $Mode = $Command
-$Service = 'abmbt'
+$Service = 'testdummy'
 $Config = 'config/config.conf'
 $ConfigExample = 'config/config.conf.example'
 # 本腳本寫出的 config.conf 格式版本；與 src/config.ts 的 CONFIG_VERSION 相同
@@ -201,11 +201,11 @@ if ($newToken) {
     Remove-Variable newToken
 }
 Write-Host '  接下來：'
-Write-Host '    在每台 AI 所在的機器設定環境變數 ABMBT_TOKEN（值為上面的 token），'
+Write-Host '    在每台 AI 所在的機器設定環境變數 ABMPT_TESTDUMMY_TOKEN（值為上面的 token），'
 Write-Host '    再把下面的設定加進 .mcp.json 的 mcpServers（其他用戶端見 docs/CLIENT-SETUP.md）：'
 Write-Host ''
 Write-Host '      "testdummy": {'
 Write-Host '        "type": "http",'
 Write-Host '        "url": "http://<這台主機的位址>:3308/mcp",'
-Write-Host '        "headers": { "Authorization": "Bearer ${ABMBT_TOKEN}" }'
+Write-Host '        "headers": { "Authorization": "Bearer ${ABMPT_TESTDUMMY_TOKEN}" }'
 Write-Host '      }'

@@ -1,6 +1,6 @@
 # 設定 AI 用戶端
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`14d40f8`
+> 最後修改：2026-11-27 ｜ 基於 commit：`17facd1`
 
 相關文件：[部署與維運](DEPLOY.md)、[MCP 工具一覽](MCP-TOOLS.md)、[開發說明](PROJECT-DEV.md)。
 
@@ -9,7 +9,7 @@ AI 透過 HTTP 連到中央服務 `http://<服務主機>:3308/mcp`，以 Bearer 
 ## 準備
 
 1. 向服務管理者取得 token（服務主機上的 `deploy/secrets/token`）。
-2. 在 AI 所在的機器設定環境變數 `ABMBT_TOKEN`，值就是這個 token。
+2. 在 AI 所在的機器設定環境變數 `ABMPT_TESTDUMMY_TOKEN`，值就是這個 token。
 3. 依用戶端加入下方的設定。以下的 `<服務主機>` 是跑服務那台主機的位址。
 
 用戶端的設定檔都用環境變數帶入 token，所以設定檔本身不含 token。不要把 token 直接寫進會加入版本控制的檔案。
@@ -28,13 +28,13 @@ AI 透過 HTTP 連到中央服務 `http://<服務主機>:3308/mcp`，以 Bearer 
     "testdummy": {
       "type": "http",
       "url": "http://<服務主機>:3308/mcp",
-      "headers": { "Authorization": "Bearer ${ABMBT_TOKEN}" }
+      "headers": { "Authorization": "Bearer ${ABMPT_TESTDUMMY_TOKEN}" }
     }
   }
 }
 ```
 
-`${ABMBT_TOKEN}` 會在 Claude Code 啟動時從環境變數展開。沒有設定這個環境變數，或值與服務的 token 不同時，連線會失敗並顯示 401。
+`${ABMPT_TESTDUMMY_TOKEN}` 會在 Claude Code 啟動時從環境變數展開。沒有設定這個環境變數，或值與服務的 token 不同時，連線會失敗並顯示 401。
 
 ## Codex CLI
 
@@ -43,7 +43,7 @@ AI 透過 HTTP 連到中央服務 `http://<服務主機>:3308/mcp`，以 Bearer 
 ```toml
 [mcp_servers.testdummy]
 url = "http://<服務主機>:3308/mcp"
-bearer_token_env_var = "ABMBT_TOKEN"
+bearer_token_env_var = "ABMPT_TESTDUMMY_TOKEN"
 tool_timeout_sec = 180
 ```
 
@@ -56,7 +56,7 @@ tool_timeout_sec = 180
   "mcpServers": {
     "testdummy": {
       "httpUrl": "http://<服務主機>:3308/mcp",
-      "headers": { "Authorization": "Bearer $ABMBT_TOKEN" },
+      "headers": { "Authorization": "Bearer $ABMPT_TESTDUMMY_TOKEN" },
       "timeout": 180000
     }
   }

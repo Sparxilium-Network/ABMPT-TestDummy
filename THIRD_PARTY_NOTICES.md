@@ -1,6 +1,6 @@
 # 第三方聲明
 
-ABMBT-TestDummy 本身以 GNU Affero General Public License v3.0 或更新版本（`AGPL-3.0-or-later`）授權，全文見 [`LICENSE`](LICENSE)。
+ABMPT-TestDummy 本身以 GNU Affero General Public License v3.0 或更新版本（`AGPL-3.0-or-later`）授權，全文見 [`LICENSE`](LICENSE)。
 
 ## 發布形式
 

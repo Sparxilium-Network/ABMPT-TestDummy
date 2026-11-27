@@ -11,7 +11,7 @@ import { startHttpServer } from './http-server.js';
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json') as { name: string; version: string };
 /** AGPL-3.0 §13: users interacting over a network must be offered the source. */
-const SOURCE_URL = 'https://github.com/Sparxilium-Network/ABMBT-TestDummy';
+const SOURCE_URL = 'https://github.com/Sparxilium-Network/ABMPT-TestDummy';
 
 function instructions(config: AppConfig): string {
   const idle = config.idleTimeoutMs > 0 ? ` Bots idle for ${Math.round(config.idleTimeoutMs / 60_000)} min are removed.` : '';

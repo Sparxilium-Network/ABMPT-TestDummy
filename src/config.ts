@@ -105,7 +105,7 @@ export function parseConfigFile(text: string, name = 'config.conf'): Partial<Rec
   return out;
 }
 
-/** The token comes from a secrets file (deployment) or ABMBT_TOKEN (local development). */
+/** The token comes from a secrets file (deployment) or ABMPT_TESTDUMMY_TOKEN (local development). */
 function readToken(file: string | undefined, env: NodeJS.ProcessEnv, readFile: (p: string) => string): string {
   let token: string;
   let source: string;
@@ -117,8 +117,8 @@ function readToken(file: string | undefined, env: NodeJS.ProcessEnv, readFile: (
     }
     source = file;
   } else {
-    token = env.ABMBT_TOKEN ?? '';
-    source = 'ABMBT_TOKEN';
+    token = env.ABMPT_TESTDUMMY_TOKEN ?? '';
+    source = 'ABMPT_TESTDUMMY_TOKEN';
   }
   if (token.length < MIN_TOKEN_LENGTH) {
     throw new Error(`The token from ${source} is missing or shorter than ${MIN_TOKEN_LENGTH} characters.`);

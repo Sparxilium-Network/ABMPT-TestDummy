@@ -1,10 +1,10 @@
 # 部署與維運
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`14d40f8`
+> 最後修改：2026-11-27 ｜ 基於 commit：`17facd1`
 
 相關文件：[設定 AI 用戶端](CLIENT-SETUP.md)、[MCP 工具一覽](MCP-TOOLS.md)、[開發說明](PROJECT-DEV.md)。
 
-ABMBT-TestDummy 以 Docker Compose 部署成區網內常駐的中央服務。所有部署用的檔案都在 `deploy/` 目錄。
+ABMPT-TestDummy 以 Docker Compose 部署成區網內常駐的中央服務。所有部署用的檔案都在 `deploy/` 目錄。
 
 > [!WARNING]
 > 服務目前是**純 HTTP**，token 以明文在網路上傳送；**所有 AI 共用一個 token**，彼此看得到、也能操作對方的機器人；**不限制機器人可以連線的主機**，拿到 token 的人可以讓服務以離線模式連到任何 Minecraft 伺服器。請只在受信任的開發用區網中使用，不要把埠開放到網際網路。Docker 發布的埠會繞過 ufw／firewalld。
@@ -27,8 +27,8 @@ ABMBT-TestDummy 以 Docker Compose 部署成區網內常駐的中央服務。所
 需要 Docker（含 Compose v2）。在要常駐服務的主機上：
 
 ```sh
-git clone <repo> ABMBT-TestDummy
-cd ABMBT-TestDummy/deploy
+git clone <repo> ABMPT-TestDummy
+cd ABMPT-TestDummy/deploy
 sudo ./setup.sh               # Windows：.\setup.ps1
 ```
 

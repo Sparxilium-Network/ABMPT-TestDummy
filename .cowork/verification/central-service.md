@@ -23,7 +23,7 @@
 | 主控台 kick | 記錄 kicked／disconnected，約 4 秒後自動重連 |
 | 閒置回收（設成 2 分鐘） | 持續操作的機器人保留；不動的約 3 分鐘後被移除並離線 |
 | `docker compose restart` | 1 秒內 SIGTERM 正常結束，重啟後健康檢查通過 |
-| Claude Code 的 `testdummy` MCP（`.mcp.json` HTTP + `${ABMBT_TOKEN}`） | bot-create、run-command、bot-status、read-chat、bot-remove 都正常 |
+| Claude Code 的 `testdummy` MCP（`.mcp.json` HTTP + `${ABMPT_TESTDUMMY_TOKEN}`） | bot-create、run-command、bot-status、read-chat、bot-remove 都正常 |
 
 ## 部署
 
@@ -37,7 +37,7 @@
 - 閒置回收的單元測試依賴計時器，在 Docker 建置時失敗 → `reapIdle(now)` 注入時間。
 - 聊天訊息的發送者重複顯示（`<A> <A> hi`）→ 文字已以 `<名稱>` 開頭時不再加上。
 - PS 5.1：`ValidateSet` 一直綁在參數變數上；`ErrorActionPreference=Stop` 把 docker 的 stderr 當成例外；傳給原生程式的雙引號被吃掉；`ConvertTo-Json` 轉義 `<` `>`。
-- compose 專案名稱預設取目錄名 `deploy` → 指定 `name: abmbt-testdummy`。
+- compose 專案名稱預設取目錄名 `deploy` → 指定 `name: abmpt-testdummy`。
 - `setup.ps1` 無法覆寫帶 ReadOnly 屬性的 token 檔 → 先清除屬性。
 
 ## 環境注意事項

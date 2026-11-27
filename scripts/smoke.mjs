@@ -3,14 +3,14 @@
 // lists tools and runs the tool calls given in the CALLS env var
 // (JSON array of [name, args]).
 //
-//   export ABMBT_TOKEN=$(sudo cat deploy/secrets/token)
+//   export ABMPT_TESTDUMMY_TOKEN=$(sudo cat deploy/secrets/token)
 //   CALLS='[["bot-list",{}]]' node scripts/smoke.mjs [http://127.0.0.1:3308/mcp]
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 const url = new URL(process.argv[2] ?? process.env.SMOKE_URL ?? 'http://127.0.0.1:3308/mcp');
 const transport = new StreamableHTTPClientTransport(url, {
-  requestInit: { headers: { Authorization: `Bearer ${process.env.ABMBT_TOKEN ?? ''}` } },
+  requestInit: { headers: { Authorization: `Bearer ${process.env.ABMPT_TESTDUMMY_TOKEN ?? ''}` } },
 });
 
 const client = new Client({ name: 'smoke', version: '0' });

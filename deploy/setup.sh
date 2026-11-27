@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# Install or upgrade the ABMBT-TestDummy central service (Linux/macOS; on Windows use setup.ps1).
+# Install or upgrade the ABMPT-TestDummy central service (Linux/macOS; on Windows use setup.ps1).
 #   config/config.conf   created from config.conf.example if missing; older formats are upgraded
 #   secrets/token        token for AI clients; generated if missing (shown only once)
 #   ownership            secrets/ is owned by the container user (uid 10001), token is chmod 400
@@ -14,7 +14,7 @@
 set -euo pipefail
 
 SERVICE_UID=10001
-SERVICE=abmbt
+SERVICE=testdummy
 SCRIPT=$(readlink -f "$0")
 cd "$(dirname "$SCRIPT")"
 
@@ -191,12 +191,12 @@ unset new_token
 server=$(hostname -I 2>/dev/null | awk '{print $1}')
 cat <<EOF
   Next steps:
-    On every machine running an AI client, set the environment variable ABMBT_TOKEN to the
+    On every machine running an AI client, set the environment variable ABMPT_TESTDUMMY_TOKEN to the
     token above, then add this entry to mcpServers in .mcp.json (other clients: docs/CLIENT-SETUP.md):
 
       "testdummy": {
         "type": "http",
         "url": "http://${server:-<this host's address>}:3308/mcp",
-        "headers": { "Authorization": "Bearer \${ABMBT_TOKEN}" }
+        "headers": { "Authorization": "Bearer \${ABMPT_TESTDUMMY_TOKEN}" }
       }
 EOF

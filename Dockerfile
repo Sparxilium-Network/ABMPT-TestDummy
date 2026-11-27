@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# ABMBT-TestDummy：以 MCP（HTTP）提供的 Minecraft 測試機器人中央服務。
+# ABMPT-TestDummy：以 MCP（HTTP）提供的 Minecraft 測試機器人中央服務。
 # 部署：deploy/docker-compose.yml，用 deploy/setup.sh 或 deploy/setup.ps1 啟動。
 # 設定檔掛在 /config/config.conf，token 掛在 /run/secrets/token（唯讀）。
 
@@ -17,9 +17,9 @@ RUN npm run build && npm test
 
 # ---- 執行階段：只有正式相依與編譯結果 ----
 FROM node:${NODE_VERSION}
-LABEL org.opencontainers.image.title="ABMBT-TestDummy" \
+LABEL org.opencontainers.image.title="ABMPT-TestDummy" \
       org.opencontainers.image.description="Minecraft bot MCP server for plugin development testing" \
-      org.opencontainers.image.source="https://github.com/Sparxilium-Network/ABMBT-TestDummy" \
+      org.opencontainers.image.source="https://github.com/Sparxilium-Network/ABMPT-TestDummy" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 ENV NODE_ENV=production
 WORKDIR /app
@@ -31,7 +31,7 @@ RUN rm -rf ./dist/test
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY licenses ./licenses
 # 專用的非 root 使用者；deploy/setup.sh 把 secrets/ 的擁有者設成這個 uid
-RUN addgroup -S -g 10001 abmbt && adduser -S -D -H -u 10001 -G abmbt abmbt
+RUN addgroup -S -g 10001 testdummy && adduser -S -D -H -u 10001 -G testdummy testdummy
 EXPOSE 3308
 USER 10001:10001
 ENTRYPOINT ["node", "dist/main.js"]

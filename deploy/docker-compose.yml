@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# ABMBT-TestDummy 中央服務。AI 透過 http://<這台主機>:3308/mcp 連線，以 Bearer token 驗證。
+# ABMPT-TestDummy 中央服務。AI 透過 http://<這台主機>:3308/mcp 連線，以 Bearer token 驗證。
 # 用 setup.sh（Linux/macOS）或 setup.ps1（Windows）建立設定、token 並啟動，不要直接 up。
 #
 # 目錄結構（這個目錄）：
@@ -13,11 +13,11 @@
 # 常用指令（在這個目錄執行）：
 #   docker compose logs -f
 #   docker compose down
-name: abmbt-testdummy
+name: abmpt-testdummy
 
 services:
-  abmbt:
-    image: abmbt-testdummy:0.1.0
+  testdummy:
+    image: abmpt-testdummy:0.1.0
     build:
       context: ..
     volumes:
