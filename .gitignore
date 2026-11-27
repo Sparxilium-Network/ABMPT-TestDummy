@@ -13,5 +13,3 @@ dist/
 # 部署目錄中由 setup 產生的設定與 token
 deploy/config/config.conf
 deploy/secrets/
-# 舊版（根目錄 compose）留下的設定
-.env
