@@ -25,7 +25,7 @@ AI 透過 HTTP 連到中央服務 `http://<服務主機>:3308/mcp`，以 Bearer 
 ```json
 {
   "mcpServers": {
-    "testdummy": {
+    "ABMPT-TestDummy": {
       "type": "http",
       "url": "http://<服務主機>:3308/mcp",
       "headers": { "Authorization": "Bearer ${ABMPT_TESTDUMMY_TOKEN}" }
@@ -41,7 +41,7 @@ AI 透過 HTTP 連到中央服務 `http://<服務主機>:3308/mcp`，以 Bearer 
 `~/.codex/config.toml`：
 
 ```toml
-[mcp_servers.testdummy]
+[mcp_servers.ABMPT-TestDummy]
 url = "http://<服務主機>:3308/mcp"
 bearer_token_env_var = "ABMPT_TESTDUMMY_TOKEN"
 tool_timeout_sec = 180
@@ -54,7 +54,7 @@ tool_timeout_sec = 180
 ```json
 {
   "mcpServers": {
-    "testdummy": {
+    "ABMPT-TestDummy": {
       "httpUrl": "http://<服務主機>:3308/mcp",
       "headers": { "Authorization": "Bearer $ABMPT_TESTDUMMY_TOKEN" },
       "timeout": 180000

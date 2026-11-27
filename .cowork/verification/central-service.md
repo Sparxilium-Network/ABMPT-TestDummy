@@ -1,6 +1,6 @@
 # 中央服務實測
 
-2026-11-27。服務以 `deploy/` 的 setup 部署，Minecraft 端是 ABMPT 的 testdummy 實例（Folia 26.2 + ViaVersion/ViaBackwards）。呼叫透過 `scripts/smoke.mjs` 或 Claude Code 的 `testdummy` MCP（HTTP）。
+2026-11-27。服務以 `deploy/` 的 setup 部署，Minecraft 端是 ABMPT 的 testdummy 實例（Folia 26.2 + ViaVersion/ViaBackwards）。呼叫透過 `scripts/smoke.mjs` 或 Claude Code 的 MCP（HTTP）。
 
 ## 單元測試
 
@@ -23,7 +23,7 @@
 | 主控台 kick | 記錄 kicked／disconnected，約 4 秒後自動重連 |
 | 閒置回收（設成 2 分鐘） | 持續操作的機器人保留；不動的約 3 分鐘後被移除並離線 |
 | `docker compose restart` | 1 秒內 SIGTERM 正常結束，重啟後健康檢查通過 |
-| Claude Code 的 `testdummy` MCP（`.mcp.json` HTTP + `${ABMPT_TESTDUMMY_TOKEN}`） | bot-create、run-command、bot-status、read-chat、bot-remove 都正常 |
+| Claude Code 的 MCP（`.mcp.json` HTTP + `${ABMPT_TESTDUMMY_TOKEN}`） | bot-create、run-command、bot-status、read-chat、bot-remove 都正常 |
 
 ## 部署
 

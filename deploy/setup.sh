@@ -194,7 +194,7 @@ cat <<EOF
     On every machine running an AI client, set the environment variable ABMPT_TESTDUMMY_TOKEN to the
     token above, then add this entry to mcpServers in .mcp.json (other clients: docs/CLIENT-SETUP.md):
 
-      "testdummy": {
+      "ABMPT-TestDummy": {
         "type": "http",
         "url": "http://${server:-<this host's address>}:3308/mcp",
         "headers": { "Authorization": "Bearer \${ABMPT_TESTDUMMY_TOKEN}" }

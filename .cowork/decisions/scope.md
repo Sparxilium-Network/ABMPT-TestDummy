@@ -10,5 +10,6 @@
 - 工具以插件測試為主：建立／列出／移除機器人、狀態、聊天／指令、訊息讀取與等待、背包、GUI 操作、重連／斷線。移動、挖掘、放置、手持物品使用尚未實作。
 - GUI 點擊只支援左鍵、右鍵與 Shift；中鍵、數字鍵換快捷欄、雙擊收集、拖曳、丟棄尚未實作。
 - 只支援離線模式（`auth: 'offline'`），不接受密碼或 Microsoft 帳號，避免處理 secret。
+- setup 印出與文件中的 MCP 伺服器名稱預設為 `ABMPT-TestDummy`（使用者指示）。
 - 相依版本：mineflayer 4.39.0、@modelcontextprotocol/sdk 1.32.x、zod 4、TypeScript 7。CLI 解析用 `node:util` 的 `parseArgs`。
 - 連線失敗不寫入訊息紀錄（只寫 stderr），避免伺服器沒開時重連迴圈洗掉真正的訊息。
