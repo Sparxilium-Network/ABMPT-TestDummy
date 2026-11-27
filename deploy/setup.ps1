@@ -146,8 +146,16 @@ if ($Mode -eq 'setup') {
         [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
         $newToken = -join ($bytes | ForEach-Object { $_.ToString('x2') })
         Remove-Variable bytes
-        # 不含換行與 BOM
-        [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot $Token), $newToken, $Utf8NoBom)
+        # 不含換行與 BOM。既有的 token 可能是唯讀的（例如 setup.sh 的 chmod 400 經 Docker Desktop 掛載後
+        # 變成 Windows 的 ReadOnly 屬性），WriteAllText 無法覆寫，要先清掉；寫完再設回唯讀。
+        $tokenPath = Join-Path $PSScriptRoot $Token
+        if (Test-Path -LiteralPath $tokenPath -PathType Leaf) {
+            $item = Get-Item -LiteralPath $tokenPath -Force
+            $item.Attributes = $item.Attributes -band (-bnot [System.IO.FileAttributes]::ReadOnly)
+        }
+        [System.IO.File]::WriteAllText($tokenPath, $newToken, $Utf8NoBom)
+        $item = Get-Item -LiteralPath $tokenPath -Force
+        $item.Attributes = $item.Attributes -bor [System.IO.FileAttributes]::ReadOnly
         Write-Ok "已產生 $Token"
     }
 }
