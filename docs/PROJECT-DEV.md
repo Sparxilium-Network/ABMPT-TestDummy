@@ -79,6 +79,7 @@ smoke test 見下方「測試中央服務」。
 - token 用作業系統的亂數產生（`/dev/urandom`、`RandomNumberGenerator`），寫成不含換行的檔案，只在產生的那一次顯示。`setup.sh` 以 `umask 077` 寫入，再設成 uid 10001、chmod 400（需要 root）；Windows 沒有對應的擁有者設定。
 - 偵測到容器狀態是 `restarting`／`exited` 時立刻停下並顯示 log，不要等到逾時。
 - `setup.ps1` 要相容 Windows PowerShell 5.1：檔案存成 UTF-8 **含 BOM**；不用三元運算子、`&&`；傳給原生程式的引數不要含雙引號（5.1 會吃掉）；`ErrorActionPreference=Stop` 時原生程式的 stderr 會變成例外，呼叫 docker 時要暫時放寬（`Invoke-Quiet`）；參數上的 `ValidateSet` 會一直綁在變數上，不要把參數變數重新賦值成清單以外的值。
+- `setup.sh` 的訊息與註解一律使用英文（只含 ASCII）。
 - 寫給容器讀的檔案（`config.conf`、`token`）用不含 BOM 的 UTF-8 與 LF。
 
 測試中央服務（在 `deploy/` 部署後，在專案根目錄執行；測試閒置回收時可以把 `config.conf` 的 `idle-timeout` 改成 1，再 `setup upgrade`）：
