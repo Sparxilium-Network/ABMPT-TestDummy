@@ -2,84 +2,23 @@
 import { createRequire } from 'node:module';
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Bot } from 'mineflayer';
 import type { BotEntry, BotRegistry } from './bot-registry.js';
-import { MESSAGE_TYPES, formatEntry, type LogEntry } from './message-log.js';
-import { languageOf, toPlainText, toTagged } from './text.js';
+import type { LogEntry } from './message-log.js';
+import { languageOf, toPlainText } from './text.js';
 import { describeButton, findButtons, type Button } from './click.js';
-import { ITEM_NAME_STYLE, LORE_STYLE, OUTPUT_FORMATS, toTaggedText, type Language, type OutputFormat } from './format.js';
+import {
+  botSchema, compile, describeItem, describeWindow, entryLine, fail, formatEntries, formatSchema, ignoreCaseSchema,
+  json, matchSchema, ok, round, sleep, textOptions, toMinecraftAngles, typesSchema,
+} from './tool-kit.js';
+import { registerHudTools } from './tools-hud.js';
+import { registerItemTools } from './tools-items.js';
+import { registerWorldTools } from './tools-world.js';
+import { registerEntityTools } from './tools-entities.js';
 
 const nbtLib = createRequire(import.meta.url)('prismarine-nbt') as {
   protos: { big: { createPacketBuffer(type: string, value: unknown): Buffer } };
 };
-
-const typesSchema = z
-  .array(z.enum(MESSAGE_TYPES))
-  .optional()
-  .describe(`Only these message types. Any of: ${MESSAGE_TYPES.join(', ')}. Omit for all.`);
-const matchSchema = z.string().max(500).optional().describe('JavaScript regular expression tested against the plain text.');
-const botSchema = z
-  .string()
-  .min(1)
-  .max(16)
-  .describe('Bot username (from bot-create / bot-list). Bots are shared by all clients of this service.');
-const ignoreCaseSchema = z.boolean().optional().describe('Case-insensitive match. Default false.');
-const formatSchema = z
-  .enum(OUTPUT_FORMATS)
-  .optional()
-  .describe(
-    'Text output. "plain" (default): no formatting. "tagged": colors and decorations as MiniMessage-like tags, ' +
-      'e.g. <green><bold>Done</bold></green> (hex as <#rrggbb>; gradients show one hex tag per character; ' +
-      'a literal "<" is shown as "\\<", so an unparsed MiniMessage tag in a plugin message appears as "\\<green>"). ' +
-      'Item names and lore include the client defaults (custom names italic, lore dark_purple italic) unless the ' +
-      'plugin overrides them. Regex matching always uses the plain text.',
-  );
-
-function ok(text: string): CallToolResult {
-  return { content: [{ type: 'text', text }] };
-}
-
-function fail(err: unknown): CallToolResult {
-  const message = err instanceof Error ? err.message : String(err);
-  return { content: [{ type: 'text', text: `Error: ${message}` }], isError: true };
-}
-
-function json(value: unknown): CallToolResult {
-  return ok(JSON.stringify(value, null, 2));
-}
-
-function compile(match: string | undefined, ignoreCase: boolean | undefined): RegExp | undefined {
-  if (match === undefined || match === '') return undefined;
-  try {
-    return new RegExp(match, ignoreCase ? 'i' : '');
-  } catch (e) {
-    throw new Error(`Invalid regular expression "${match}": ${(e as Error).message}`);
-  }
-}
-
-interface TextOptions {
-  format: OutputFormat;
-  lang: Language;
-}
-
-const PLAIN: TextOptions = { format: 'plain', lang: {} };
-
-function textOptions(bot: Bot | null | undefined, format: OutputFormat | undefined): TextOptions {
-  return format === 'tagged' ? { format, lang: languageOf(bot) } : PLAIN;
-}
-
-/** The entry line, with tagged text rendered from the stored component when asked for, and one line per button. */
-function entryLine(e: LogEntry, opts: TextOptions): string {
-  const line = opts.format !== 'tagged'
-    ? formatEntry(e)
-    : formatEntry(e, e.json !== undefined ? toTaggedText(e.json, opts.lang) : e.text.replace(/</g, '\\<'));
-  if (e.json === undefined) return line;
-  const buttons = findButtons(e.json, opts.lang);
-  return buttons.length === 0
-    ? line
-    : `${line}\n${buttons.map((b) => `    button ${describeButton(b, opts.lang, opts.format)}`).join('\n')}`;
-}
 
 function varint(n: number): Buffer {
   const bytes: number[] = [];
@@ -131,57 +70,19 @@ function toNbt(v: unknown): { type: string; value: unknown } {
   return { type: 'string', value: String(v) };
 }
 
-function formatEntries(entries: LogEntry[], includeJson: boolean, opts: TextOptions = PLAIN): string {
-  if (entries.length === 0) return '(no messages)';
-  return entries
-    .map((e) => (includeJson && e.json !== undefined ? `${entryLine(e, opts)}\n    json: ${JSON.stringify(e.json)}` : entryLine(e, opts)))
-    .join('\n');
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-function round(n: number): number {
-  return Math.round(n * 100) / 100;
-}
-
-function describeItem(bot: Bot, item: NonNullable<Bot['inventory']['slots'][number]>, format: OutputFormat = 'plain') {
-  const lore = item.customLore;
-  const tagged = format === 'tagged';
-  const name = (v: unknown) => (tagged ? toTagged(bot, v, ITEM_NAME_STYLE) : toPlainText(bot, v));
-  const line = (v: unknown) => (tagged ? toTagged(bot, v, LORE_STYLE) : toPlainText(bot, v));
-  return {
-    slot: item.slot,
-    name: item.name,
-    count: item.count,
-    displayName: item.customName ? name(item.customName) : item.displayName,
-    ...(lore ? { lore: (Array.isArray(lore) ? lore : [lore]).map(line) } : {}),
-  };
-}
-
-function describeWindow(bot: Bot, format: OutputFormat = 'plain') {
-  const w = bot.currentWindow;
-  if (!w) return null;
-  const containerSlots = w.inventoryStart;
-  return {
-    id: w.id,
-    type: String(w.type),
-    title: format === 'tagged' ? toTagged(bot, w.title) : toPlainText(bot, w.title),
-    containerSlots,
-    items: w.slots
-      .slice(0, containerSlots)
-      .filter((i): i is NonNullable<typeof i> => i !== null)
-      .map((i) => describeItem(bot, i, format)),
-  };
-}
-
 export function registerTools(server: McpServer, registry: BotRegistry): void {
   registerBotTools(server, registry);
+  registerHudTools(server, registry);
+  registerItemTools(server, registry);
+  registerWorldTools(server, registry);
+  registerEntityTools(server, registry);
 
   server.registerTool(
     'bot-status',
     {
       description:
-        'Server, connection state, position, health, game mode and online players of a bot. ' +
+        'Server, connection state, position (yaw/pitch in Minecraft degrees, as in F3), health, food, oxygen, ' +
+        'experience, game mode, world time, weather, spawn point and online players of a bot. ' +
         'Also returns lastMessageId, usable as sinceId for read-chat / wait-for-message.',
       inputSchema: { bot: botSchema },
     },
@@ -197,16 +98,25 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
       const base = describeEntry(entry, registry.options.idleTimeoutMs);
       if (!bot || manager.state !== 'online' || !bot.entity) return json(base);
       const p = bot.entity.position;
+      const angles = toMinecraftAngles(bot.entity.yaw, bot.entity.pitch);
+      const sp = bot.spawnPoint;
       return json({
         ...base,
         username: bot.username,
         version: bot.version,
-        position: { x: round(p.x), y: round(p.y), z: round(p.z), yaw: round(bot.entity.yaw), pitch: round(bot.entity.pitch) },
+        position: { x: round(p.x), y: round(p.y), z: round(p.z), ...angles },
         dimension: bot.game.dimension,
         gameMode: bot.game.gameMode,
         health: bot.health,
         food: bot.food,
-        experienceLevel: bot.experience.level,
+        foodSaturation: round(bot.foodSaturation),
+        oxygen: bot.oxygenLevel ?? 20,
+        experience: { level: bot.experience.level, points: bot.experience.points, progress: round(bot.experience.progress) },
+        time: bot.time
+          ? { timeOfDay: bot.time.timeOfDay, day: bot.time.day, isDay: bot.time.isDay, moonPhase: bot.time.moonPhase, doDaylightCycle: bot.time.doDaylightCycle }
+          : null,
+        weather: { raining: bot.isRaining, thunder: round(bot.thunderState) },
+        spawnPoint: sp ? { x: sp.x, y: sp.y, z: sp.z } : null,
         heldSlot: bot.quickBarSlot,
         openWindow: bot.currentWindow ? toPlainText(bot, bot.currentWindow.title) : null,
         onlinePlayers: Object.keys(bot.players).sort(),

@@ -38,9 +38,24 @@
 - prismarine-chat 的 `_sanitizeJson` 會丟掉 `click_event` → json 改取自原始 `system_chat` 封包。
 - 連線中途呼叫 `disconnect` 時 `bot.quit` 還不存在 → fallback 到 `bot._client.end`。
 
+## 互動工具（2026-12-09，Folia 26.2 + Via，bot 以 26.1 連線，FancyNpcs、Residence）
+
+- `bot-status`：經驗、氧氣、時間、天氣、重生點與 F3 角度正確（`look` yaw 90／pitch 30 後讀回相同值）。
+- `hold-item`、`toss-item`（指定數量時剩下的留在原格）、`set-settings` 正常。
+- `place-block`／`dig-block`：op 可以放置、挖掘；沒有 op 的機器人在出生點保護內挖掘回報「Not broken」並帶出 action bar 提示，放置回報「Not placed」。修正前 `dig-block` 會誤報成功。
+- `edit-sign`：放下告示牌後直接寫入；右鍵已放的告示牌會打開編輯器，不帶座標的 `edit-sign` 可回覆。
+- `interact-entity`：FancyNpcs NPC 用名字（隊伍前綴）找到，右鍵、攻擊都觸發 `message` 動作，各一次；盔甲座右鍵正常。
+- `place-entity`：盔甲座。
+- `trade`：列出報價；兩種報價（單一材料、兩種材料）各交易多次，背包變化正確。
+- `fish`：釣到後漁獲常落在撿取範圍外，會回報地上的掉落物。
+- 機器人剛上線或剛傳送時，區塊與實體還沒載入，需要等一下。
+
+
 ## 未驗證
 
 - 死亡後單獨的 `respawned` 事件（測試時死亡後 70 ms 就被踢）。
 - 需要先取得物品的 GUI 操作（例如商店購買後物品進背包）、shift-click、右鍵點擊。
+- `get-hud` 的側邊欄、boss bar、Tab header／footer（Folia 沒有計分板與 boss bar 指令；目前只有單元測試）。
+- `use-item` 打開選單、吃東西（測試時飢餓值是滿的）；`sneak`；Residence 領地保護（建立領地需要經濟插件）；插件商店的交易視窗。
 - NBT byte 欄位（例如 `bold`）在 json 裡是 `1`，不是 `true`；目前沒有轉換。
 - `npm audit`：yggdrasil 底下的 `uuid` 有 moderate 弱點（GHSA-w5hq-g745-h8pq），只在 Microsoft/Mojang 驗證時用到，離線模式不受影響，暫不處理。

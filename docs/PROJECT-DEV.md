@@ -1,6 +1,6 @@
 # 開發說明
 
-> 最後修改：2026-12-09 ｜ 基於 commit：`f57db70`
+> 最後修改：2026-12-09 ｜ 基於 commit：`d250caf`
 
 相關文件：[設定 AI 用戶端](CLIENT-SETUP.md)、[MCP 工具一覽](MCP-TOOLS.md)。新增或修改工具時，要同步更新 MCP-TOOLS.md。
 
@@ -10,7 +10,7 @@
 
 ```
 AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@modelcontextprotocol/sdk）
-                                           │  tools.ts
+                                           │  tools*.ts
                                            ▼
                                       BotRegistry（名稱 → 機器人，閒置回收）
                                            │  每個機器人一組
@@ -51,14 +51,20 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 | `src/http-server.ts` | HTTP 服務：`/mcp`（token 驗證、無 session）、`/health` |
 | `src/config.ts` | 參數解析與驗證（`node:util` 的 `parseArgs`）。`--config` 讀 `key=value` 設定檔（未知的設定直接報錯；`config.version` 比 `CONFIG_VERSION` 新時拒絕啟動），命令列參數優先；token 取自 `--token-file`，沒有時取自環境變數 `ABMPT_TESTDUMMY_TOKEN`（本機開發用）。參數：`--listen`（預設 `127.0.0.1:3400`）、`--max-bots`、`--idle-timeout`（分鐘）、`--max-messages`、`--reconnect-delay`、`--log-level`；部署時由映像檔的預設 `CMD` 指定 `--config`、`--token-file` |
 | `src/logger.ts` | 只寫 stderr 的 logger |
-| `src/bot-manager.ts` | 單一機器人的 mineflayer 連線生命週期（連線、自動重連、手動斷線與重連），並把收到的訊息與事件寫進 `MessageLog` |
+| `src/bot-manager.ts` | 單一機器人的 mineflayer 連線生命週期（連線、自動重連、手動斷線與重連），並把收到的訊息與事件寫進 `MessageLog`；也記錄 HUD 狀態、最後打開的告示牌編輯器與商人報價 |
+| `src/hud.ts` | 從原始封包追蹤計分板、隊伍、boss bar、Tab header／footer，並照客戶端的方式組出側邊欄。不依賴 bot，單元測試在 `src/test/hud.test.ts` |
 | `src/message-log.ts` | 有容量上限的訊息紀錄：id 游標查詢、`waitFor` |
 | `src/text.ts` | 把 JSON 字串、chat component、NBT component 轉成純文字或 JSON，並去掉 `§` 色碼；`toTagged` 轉成帶標記的文字 |
 | `src/payload.ts` | 點擊事件上保存原始 custom payload NBT 的屬性名稱（`text.ts` 寫入、`click.ts` 讀取） |
 | `test-plugin/click-probe/` | 驗證 `click-chat` 用的測試插件（Paper callback 與 custom 點擊），見其 README；不隨服務發布 |
 | `src/click.ts` | 從 chat component 找出按鈕（點擊、懸停、`insertion`，含繼承），並產生按鈕說明。純函式，單元測試在 `src/test/click.test.ts` |
 | `src/format.ts` | `format: "tagged"` 的轉換：把 chat component（含翻譯、`§` 色碼）轉成類似 MiniMessage 的標記。純函式，不依賴 bot，單元測試在 `src/test/format.test.ts` |
-| `src/tools.ts` | 所有 MCP 工具的定義 |
+| `src/tool-kit.ts` | 工具共用的參數 schema 與輔助函式：回傳格式、訊息收集、物品與視窗描述、Minecraft 角度換算、觸及距離檢查 |
+| `src/tools.ts` | `registerTools`：機器人管理、狀態、聊天、聊天按鈕、背包與 GUI、連線，並呼叫下列各檔的註冊函式 |
+| `src/tools-hud.ts` | `get-hud` |
+| `src/tools-items.ts` | `hold-item`、`use-item`、`toss-item`、`look`、`set-settings` |
+| `src/tools-world.ts` | 方塊工具：`block-info`、`find-blocks`、`interact-block`、`dig-block`、`place-block`、`place-entity`、`edit-sign` |
+| `src/tools-entities.ts` | 實體工具：`list-entities`、`interact-entity`、`trade`、`fish` |
 
 ## 建置與測試
 
@@ -152,10 +158,12 @@ Docker 映像檔的注意事項：
 
 ## 新增工具
 
-在 `src/tools.ts` 的 `registerTools` 裡呼叫 `server.registerTool`：
+依功能放進對應的 `src/tools*.ts`，在該檔的註冊函式裡呼叫 `server.registerTool`（新的檔案要在 `tools.ts` 的 `registerTools` 裡呼叫）。共用的 schema 與輔助函式放在 `src/tool-kit.ts`：
 
 - 操作某個機器人的工具，加上 `bot: botSchema` 參數，並用 `registry.get(botName)` 取得 `{ manager, log }`；`get` 會更新最後操作時間，閒置回收以此為準。只列出資訊、不算操作的工具（例如 `bot-list`）不要呼叫 `get`。
 - 需要機器人在線時，先 `await manager.waitOnline()`。
 - 錯誤用 `fail()` 回傳，讓用戶端收到 `isError: true`。
 - 會引發伺服器回應的操作，先記下 `log.lastId` 當游標，回傳之後收到的訊息。
+- 機器人不會走路，需要移動的操作讓使用者先用 `tp`；要對方塊或實體動作時，先用 `checkReach` 檢查真人玩家的觸及距離。
+- 判斷結果要以伺服器送回的資料為準。mineflayer 有些操作會先改本地狀態（例如挖完方塊就把本地方塊設成空氣），伺服器拒絕時不一定會再送更新，`dig-block` 因此改看 `block_change` 封包。
 - 完成後同步更新 [MCP-TOOLS.md](MCP-TOOLS.md)。

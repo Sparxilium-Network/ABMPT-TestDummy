@@ -7,7 +7,10 @@
 - 定位：大規模插件測試用，不適合一般使用者；README 推薦一般使用者改用 yuniko-software/minecraft-mcp-server（使用者指示）。
 - 不 fork yuniko-software/minecraft-mcp-server，改為自製精簡版。理由：原版 read-chat 只監聽 `chat` 事件，讀不到系統訊息；原版還依賴 pathfinder、crafting 等插件開發用不到的功能，升級 mineflayer 時容易壞。
 - 訊息來源用 `message` 事件（涵蓋 chat/system/game_info），另外直接監聽 title／action bar 原始封包與 bot 事件；不同時監聽 `chat`，避免重複。
-- 工具以插件測試為主：建立／列出／移除機器人、狀態、聊天／指令、訊息讀取與等待、背包、GUI 操作、重連／斷線。移動、挖掘、放置、手持物品使用尚未實作。
+- 工具以插件測試為主：建立／列出／移除機器人、狀態、聊天／指令、訊息讀取與等待、背包、GUI 操作、重連／斷線。
+- 擴充互動工具（2026-12-09 使用者指定清單，分段實作）：`get-hud`、手持與使用物品、丟物品、轉頭、用戶端設定、方塊查詢／尋找／右鍵／挖掘／放置／放置實體、寫告示牌、實體列表／右鍵／攻擊、交易、釣魚；`bot-status` 加上經驗、氧氣、時間、天氣。**走路與尋路不做，改用 `tp`，並在使用文件中說明**（使用者指示）。不選擇改寫成 Rust（使用者詢問後決定繼續用 TypeScript），改為把工具依功能拆成多個檔案。
+- HUD 自己讀原始封包（`src/hud.ts`）：mineflayer 的計分板會丟掉 1.20.3 以後每行的顯示名稱與數字格式。互動照真人玩家的觸及距離（方塊 4.5、實體 3，創造模式 5）。`dig-block` 以伺服器的 `block_change` 判斷結果，因為 mineflayer 挖完會先把本地方塊設成空氣，被保護擋下時會誤報成功。`place-entity` 不用 mineflayer 的 `placeEntity`（只支援少數物品，1.21.2 以後的船名也對不上），改為對方塊使用手上物品並觀察新出現的實體。交易不用 `openVillager`（只接受村民），改為讀 `trade_list` 封包、送 `select_trade` 並點結果格，同時補上 mineflayer 點擊交易視窗需要的 `window.selectedTrade`。26.1 起實體互動只有一種封包，右鍵只送一次（舊版照原版送 interact_at 與 interact）。
+- Folia 停用計分板、隊伍與 boss bar 的指令與 Bukkit API，所以 HUD 的側邊欄、boss bar 無法在現有的 Folia 實例上實測，目前只有單元測試；FancyNpcs 的隊伍前綴與 Tab 名稱有實測。
 - 顏色與格式（2026-12-09 使用者要求解決）：訊息與物品文字工具加上 `format`（`plain` 預設／`tagged`），`tagged` 輸出類似 MiniMessage 的標記，方便和插件設定檔比對。漸層不還原成 `<gradient>`；文字中的 `<` 寫成 `\<`；物品名稱與 lore 套用客戶端預設樣式（自訂名稱斜體、lore 暗紫色斜體），反映玩家實際看到的樣子。點擊／懸停事件不在 tagged 裡，仍用 `includeJson`。轉換在 `src/format.ts`，是純函式。
 - 聊天按鈕（2026-12-09 使用者決定範圍）：`click-chat` 支援 `run_command`（含 Paper callback）、`custom`、`suggest_command`、Shift 點擊 `insertion`，`open_url`／`copy_to_clipboard` 只回報；`open_file`、`change_page`、`show_dialog` 不做（使用者指示）。有按鈕的訊息在讀取類工具中預設列出 `button [n]` 行。`custom_click_action` 封包手動組成：payload 是加長度前綴的 optional 網路 NBT（沒有時為 TAG_End），minecraft-data 的定義（option + NBT）會被伺服器拒絕。payload 要照原始 NBT 送回：prismarine-chat 轉 JSON 時會把 int array 變成 hex 字串（Paper callback 的 id 就是 int array），所以 `text.ts` 在轉換時把原始 payload 標籤以不可列舉屬性掛在 click event 上。
 - 測試插件 `test-plugin/click-probe`（2026-12-09 使用者同意自製小插件測試）：只用於開發驗證，不隨服務發布，測完從實例移除。

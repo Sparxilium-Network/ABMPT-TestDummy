@@ -4,6 +4,7 @@ import type { Bot } from 'mineflayer';
 import type { Logger } from './logger.js';
 import type { MessageLog, MessageType } from './message-log.js';
 import { toComponentJson, toPlainText } from './text.js';
+import { HudTracker } from './hud.js';
 
 const MAX_RECONNECT_DELAY_MS = 60_000;
 
@@ -18,6 +19,22 @@ export interface BotOptions {
   reconnectDelayMs: number;
 }
 
+/** Where the server last opened the sign editor for this bot (after placing or clicking a sign). */
+export interface SignEditor {
+  x: number;
+  y: number;
+  z: number;
+  front: boolean;
+  at: number;
+}
+
+/** The last merchant offer list the server sent (villager, wandering trader, plugin shop). */
+export interface MerchantOffers {
+  windowId: number;
+  trades: Record<string, unknown>[];
+  at: number;
+}
+
 export class BotManager {
   private bot: Bot | null = null;
   private _state: BotState = 'offline';
@@ -27,6 +44,9 @@ export class BotManager {
   private stopped = false;
   private _lastError: string | null = null;
   private _lastDisconnectReason: string | null = null;
+  private _hud: HudTracker | null = null;
+  private _signEditor: SignEditor | null = null;
+  private _offers: MerchantOffers | null = null;
 
   constructor(
     readonly config: BotOptions,
@@ -38,6 +58,12 @@ export class BotManager {
   get lastError(): string | null { return this._lastError; }
   get lastDisconnectReason(): string | null { return this._lastDisconnectReason; }
   get current(): Bot | null { return this.bot; }
+  /** Scoreboards, teams, boss bars and tab header/footer of the current connection. */
+  get hud(): HudTracker | null { return this._hud; }
+  get signEditor(): SignEditor | null { return this._signEditor; }
+  /** The editor was answered; the server closes it. */
+  clearSignEditor(): void { this._signEditor = null; }
+  get offers(): MerchantOffers | null { return this._offers; }
 
   connect(): void {
     this.stopped = false;
@@ -112,6 +138,29 @@ export class BotManager {
     const event = (text: string): void => {
       this.log.add({ type: 'event', text });
     };
+
+    const hud = new HudTracker(toComponentJson);
+    this._hud = hud;
+    this._signEditor = null;
+    for (const name of HudTracker.PACKETS) {
+      bot._client.on(name, (packet: Record<string, unknown>) => {
+        try {
+          hud.handle(name, packet);
+        } catch (err) {
+          this.logger.warn(`Could not track ${name}: ${(err as Error).message}`);
+        }
+      });
+    }
+    bot._client.on('open_sign_entity', (packet: { location?: { x: number; y: number; z: number }; isFrontText?: boolean }) => {
+      if (!packet.location) return;
+      const { x, y, z } = packet.location;
+      this._signEditor = { x, y, z, front: packet.isFrontText ?? true, at: Date.now() };
+    });
+
+    this._offers = null;
+    bot._client.on('trade_list', (packet: { windowId?: number; trades?: Record<string, unknown>[] }) => {
+      this._offers = { windowId: Number(packet.windowId ?? -1), trades: packet.trades ?? [], at: Date.now() };
+    });
 
     bot.once('login', () => {
       this.logger.info(`Logged in (protocol version ${bot.version})`);
