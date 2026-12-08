@@ -4,7 +4,7 @@
 
 ## 單元測試
 
-18 項全數通過（message-log、bot-registry、config、http-server），也在 Docker 建置時執行。
+29 項全數通過（含 format 的 11 項）（message-log、bot-registry、config、http-server），也在 Docker 建置時執行。
 
 ## HTTP 與多機器人
 
@@ -23,6 +23,7 @@
 | 主控台 kick | 記錄 kicked／disconnected，約 4 秒後自動重連 |
 | 閒置回收（設成 2 分鐘） | 持續操作的機器人保留；不動的約 3 分鐘後被移除並離線 |
 | `docker compose restart` | 1 秒內 SIGTERM 正常結束，重啟後健康檢查通過 |
+| `format: "tagged"`（2026-12-09，ABMPT 的 BetterGUI 測試實例 Folia 26.2） | tellraw 的具名色、十六進位色、粗體、未解析的 `<red>` 顯示為 `\<red>`；成就訊息（translate）正確填入參數並帶 `<green>`；action bar 的底線；`give` 物品的自訂名稱與 lore（含 `italic:false` 與未設定時的暗紫色斜體）；BetterGUI 選單標題與物品，包括 `&` 色碼、`&#rrggbb`、所有格式碼，結果與 `menu/example.yml` 一致 |
 | Claude Code 的 MCP（`.mcp.json` HTTP + `${ABMPT_TESTDUMMY_TOKEN}`） | bot-create、run-command、bot-status、read-chat、bot-remove 都正常 |
 
 ## 部署

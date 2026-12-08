@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createRequire } from 'node:module';
 import type { Bot } from 'mineflayer';
+import { toTaggedText, type Language, type Style } from './format.js';
 
 const require = createRequire(import.meta.url);
 // prismarine-chat is CommonJS and exports a factory bound to a registry.
@@ -29,6 +30,11 @@ function isNbtTag(value: unknown): value is { type: string; value: unknown } {
  */
 export function toComponentJson(value: unknown): unknown {
   if (value === null || value === undefined) return undefined;
+  // A prismarine-chat ChatMessage keeps the component it was built from.
+  if (typeof value === 'object' && (value as { json?: unknown }).json !== undefined &&
+    typeof (value as { toString?: unknown }).toString === 'function') {
+    return (value as { json: unknown }).json;
+  }
   if (typeof value === 'string') {
     try {
       return JSON.parse(value);
@@ -45,6 +51,17 @@ export function toComponentJson(value: unknown): unknown {
     }
   }
   return value;
+}
+
+/** The bot's language map (translation key -> format string), for tagged output. */
+export function languageOf(bot: Bot | null | undefined): Language {
+  return ((bot?.registry as { language?: Language } | undefined)?.language) ?? {};
+}
+
+/** Like toPlainText, but keeps colors and decorations as MiniMessage-like tags (see format.ts). */
+export function toTagged(bot: Bot, value: unknown, base: Style = {}): string {
+  if (value === null || value === undefined) return '';
+  return toTaggedText(toComponentJson(value), languageOf(bot), base);
 }
 
 /**

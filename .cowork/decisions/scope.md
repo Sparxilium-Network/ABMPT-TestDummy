@@ -8,6 +8,7 @@
 - 不 fork yuniko-software/minecraft-mcp-server，改為自製精簡版。理由：原版 read-chat 只監聽 `chat` 事件，讀不到系統訊息；原版還依賴 pathfinder、crafting 等插件開發用不到的功能，升級 mineflayer 時容易壞。
 - 訊息來源用 `message` 事件（涵蓋 chat/system/game_info），另外直接監聽 title／action bar 原始封包與 bot 事件；不同時監聽 `chat`，避免重複。
 - 工具以插件測試為主：建立／列出／移除機器人、狀態、聊天／指令、訊息讀取與等待、背包、GUI 操作、重連／斷線。移動、挖掘、放置、手持物品使用尚未實作。
+- 顏色與格式（2026-12-09 使用者要求解決）：訊息與物品文字工具加上 `format`（`plain` 預設／`tagged`），`tagged` 輸出類似 MiniMessage 的標記，方便和插件設定檔比對。漸層不還原成 `<gradient>`；文字中的 `<` 寫成 `\<`；物品名稱與 lore 套用客戶端預設樣式（自訂名稱斜體、lore 暗紫色斜體），反映玩家實際看到的樣子。點擊／懸停事件不在 tagged 裡，仍用 `includeJson`。轉換在 `src/format.ts`，是純函式。
 - GUI 點擊只支援左鍵、右鍵與 Shift；中鍵、數字鍵換快捷欄、雙擊收集、拖曳、丟棄尚未實作。
 - 只支援離線模式（`auth: 'offline'`），不接受密碼或 Microsoft 帳號，避免處理 secret。
 - setup 印出與文件中的 MCP 伺服器名稱預設為 `ABMPT-TestDummy`（使用者指示）。

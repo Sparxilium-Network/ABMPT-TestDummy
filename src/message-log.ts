@@ -109,9 +109,10 @@ export function matches(e: LogEntry, f: Filter): boolean {
   return true;
 }
 
-export function formatEntry(e: LogEntry): string {
+/** `text` replaces the plain text in the output (e.g. tagged text); the sender check uses the plain text. */
+export function formatEntry(e: LogEntry, text: string = e.text): string {
   // Vanilla chat text already starts with "<name>"; only add the sender when the
   // server's chat format does not show it that way.
   const who = e.sender && !e.text.startsWith(`<${e.sender}>`) ? ` <${e.sender}>` : '';
-  return `#${e.id} ${e.time} [${e.type}]${who} ${e.text}`;
+  return `#${e.id} ${e.time} [${e.type}]${who} ${text}`;
 }

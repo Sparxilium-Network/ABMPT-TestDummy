@@ -5,7 +5,8 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Bot } from 'mineflayer';
 import type { BotEntry, BotRegistry } from './bot-registry.js';
 import { MESSAGE_TYPES, formatEntry, type LogEntry } from './message-log.js';
-import { toPlainText } from './text.js';
+import { languageOf, toPlainText, toTagged } from './text.js';
+import { ITEM_NAME_STYLE, LORE_STYLE, OUTPUT_FORMATS, toTaggedText, type Language, type OutputFormat } from './format.js';
 
 const typesSchema = z
   .array(z.enum(MESSAGE_TYPES))
@@ -18,6 +19,16 @@ const botSchema = z
   .max(16)
   .describe('Bot username (from bot-create / bot-list). Bots are shared by all clients of this service.');
 const ignoreCaseSchema = z.boolean().optional().describe('Case-insensitive match. Default false.');
+const formatSchema = z
+  .enum(OUTPUT_FORMATS)
+  .optional()
+  .describe(
+    'Text output. "plain" (default): no formatting. "tagged": colors and decorations as MiniMessage-like tags, ' +
+      'e.g. <green><bold>Done</bold></green> (hex as <#rrggbb>; gradients show one hex tag per character; ' +
+      'a literal "<" is shown as "\\<", so an unparsed MiniMessage tag in a plugin message appears as "\\<green>"). ' +
+      'Item names and lore include the client defaults (custom names italic, lore dark_purple italic) unless the ' +
+      'plugin overrides them. Regex matching always uses the plain text.',
+  );
 
 function ok(text: string): CallToolResult {
   return { content: [{ type: 'text', text }] };
@@ -41,10 +52,27 @@ function compile(match: string | undefined, ignoreCase: boolean | undefined): Re
   }
 }
 
-function formatEntries(entries: LogEntry[], includeJson: boolean): string {
+interface TextOptions {
+  format: OutputFormat;
+  lang: Language;
+}
+
+const PLAIN: TextOptions = { format: 'plain', lang: {} };
+
+function textOptions(bot: Bot | null | undefined, format: OutputFormat | undefined): TextOptions {
+  return format === 'tagged' ? { format, lang: languageOf(bot) } : PLAIN;
+}
+
+/** The entry line, with tagged text rendered from the stored component when asked for. */
+function entryLine(e: LogEntry, opts: TextOptions): string {
+  if (opts.format !== 'tagged') return formatEntry(e);
+  return formatEntry(e, e.json !== undefined ? toTaggedText(e.json, opts.lang) : e.text.replace(/</g, '\\<'));
+}
+
+function formatEntries(entries: LogEntry[], includeJson: boolean, opts: TextOptions = PLAIN): string {
   if (entries.length === 0) return '(no messages)';
   return entries
-    .map((e) => (includeJson && e.json !== undefined ? `${formatEntry(e)}\n    json: ${JSON.stringify(e.json)}` : formatEntry(e)))
+    .map((e) => (includeJson && e.json !== undefined ? `${entryLine(e, opts)}\n    json: ${JSON.stringify(e.json)}` : entryLine(e, opts)))
     .join('\n');
 }
 
@@ -54,30 +82,33 @@ function round(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-function describeItem(bot: Bot, item: NonNullable<Bot['inventory']['slots'][number]>) {
+function describeItem(bot: Bot, item: NonNullable<Bot['inventory']['slots'][number]>, format: OutputFormat = 'plain') {
   const lore = item.customLore;
+  const tagged = format === 'tagged';
+  const name = (v: unknown) => (tagged ? toTagged(bot, v, ITEM_NAME_STYLE) : toPlainText(bot, v));
+  const line = (v: unknown) => (tagged ? toTagged(bot, v, LORE_STYLE) : toPlainText(bot, v));
   return {
     slot: item.slot,
     name: item.name,
     count: item.count,
-    displayName: item.customName ? toPlainText(bot, item.customName) : item.displayName,
-    ...(lore ? { lore: (Array.isArray(lore) ? lore : [lore]).map((l) => toPlainText(bot, l)) } : {}),
+    displayName: item.customName ? name(item.customName) : item.displayName,
+    ...(lore ? { lore: (Array.isArray(lore) ? lore : [lore]).map(line) } : {}),
   };
 }
 
-function describeWindow(bot: Bot) {
+function describeWindow(bot: Bot, format: OutputFormat = 'plain') {
   const w = bot.currentWindow;
   if (!w) return null;
   const containerSlots = w.inventoryStart;
   return {
     id: w.id,
     type: String(w.type),
-    title: toPlainText(bot, w.title),
+    title: format === 'tagged' ? toTagged(bot, w.title) : toPlainText(bot, w.title),
     containerSlots,
     items: w.slots
       .slice(0, containerSlots)
       .filter((i): i is NonNullable<typeof i> => i !== null)
-      .map((i) => describeItem(bot, i)),
+      .map((i) => describeItem(bot, i, format)),
   };
 }
 
@@ -157,9 +188,10 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
         timeoutMs: z.number().int().min(100).max(60_000).optional().describe('Max wait for "expect". Default 5000.'),
         settleMs: z.number().int().min(0).max(10_000).optional().describe('Extra collection time. Default 500 with expect, 1500 without.'),
         types: typesSchema,
+        format: formatSchema,
       },
     },
-    async ({ bot: botName, command, expect, ignoreCase, timeoutMs, settleMs, types }) => {
+    async ({ bot: botName, command, expect, ignoreCase, timeoutMs, settleMs, types, format }) => {
       try {
         const { manager, log } = registry.get(botName);
         const pattern = compile(expect, ignoreCase);
@@ -182,7 +214,7 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
             : `No message matched /${pattern.source}/ within ${timeoutMs ?? 5000} ms.`
           : `Collected messages.`;
         const tail = truncated ? '\n(truncated; use read-chat with sinceId for the rest)' : '';
-        const result = ok(`${header} cursor=${cursor}\n${formatEntries(entries, false)}${tail}`);
+        const result = ok(`${header} cursor=${cursor}\n${formatEntries(entries, false, textOptions(bot, format))}${tail}`);
         if (pattern && !matched) result.isError = true;
         return result;
       } catch (e) {
@@ -206,15 +238,17 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
         match: matchSchema,
         ignoreCase: ignoreCaseSchema,
         includeJson: z.boolean().optional().describe('Also return the raw chat component JSON. Default false.'),
+        format: formatSchema,
       },
     },
-    async ({ bot: botName, sinceId, limit, types, match, ignoreCase, includeJson }) => {
+    async ({ bot: botName, sinceId, limit, types, match, ignoreCase, includeJson, format }) => {
       try {
         const { manager, log } = registry.get(botName);
         const pattern = compile(match, ignoreCase);
         const { entries, lastId, truncated } = log.query({ sinceId, types, pattern, limit: limit ?? 50 });
         const tail = truncated ? '\n(more entries available)' : '';
-        return ok(`lastId=${lastId}\n${formatEntries(entries, includeJson ?? false)}${tail}`);
+        const opts = textOptions(manager.current, format);
+        return ok(`lastId=${lastId}\n${formatEntries(entries, includeJson ?? false, opts)}${tail}`);
       } catch (e) {
         return fail(e);
       }
@@ -233,16 +267,17 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
         sinceId: z.number().int().min(0).optional(),
         types: typesSchema,
         timeoutMs: z.number().int().min(100).max(120_000).optional().describe('Default 10000.'),
+        format: formatSchema,
       },
     },
-    async ({ bot: botName, match, ignoreCase, sinceId, types, timeoutMs }) => {
+    async ({ bot: botName, match, ignoreCase, sinceId, types, timeoutMs, format }) => {
       try {
         const { manager, log } = registry.get(botName);
         const pattern = compile(match, ignoreCase)!;
         const timeout = timeoutMs ?? 10_000;
         const entry = await log.waitFor({ sinceId: sinceId ?? log.lastId, types, pattern }, timeout);
         if (!entry) return fail(new Error(`No message matched /${pattern.source}/ within ${timeout} ms.`));
-        return ok(formatEntry(entry));
+        return ok(entryLine(entry, textOptions(manager.current, format)));
       } catch (e) {
         return fail(e);
       }
@@ -253,15 +288,15 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
     'list-inventory',
     {
       description: 'List the bot\'s inventory items with slot numbers, custom names and lore.',
-      inputSchema: { bot: botSchema },
+      inputSchema: { bot: botSchema, format: formatSchema },
     },
-    async ({ bot: botName }) => {
+    async ({ bot: botName, format }) => {
       try {
-        const { manager, log } = registry.get(botName);
+        const { manager } = registry.get(botName);
         const bot = await manager.waitOnline();
         const items = bot.inventory.slots
           .filter((i): i is NonNullable<typeof i> => i !== null)
-          .map((i) => describeItem(bot, i));
+          .map((i) => describeItem(bot, i, format));
         return json({ heldSlot: bot.quickBarSlot, hotbarStart: bot.inventory.hotbarStart, items });
       } catch (e) {
         return fail(e);
@@ -273,13 +308,13 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
     'get-window',
     {
       description: 'Describe the currently open container / GUI (e.g. a plugin menu): title, slot count and items.',
-      inputSchema: { bot: botSchema },
+      inputSchema: { bot: botSchema, format: formatSchema },
     },
-    async ({ bot: botName }) => {
+    async ({ bot: botName, format }) => {
       try {
-        const { manager, log } = registry.get(botName);
+        const { manager } = registry.get(botName);
         const bot = await manager.waitOnline();
-        const w = describeWindow(bot);
+        const w = describeWindow(bot, format);
         return w ? json(w) : ok('No window is open.');
       } catch (e) {
         return fail(e);
@@ -298,9 +333,10 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
         button: z.enum(['left', 'right']).optional().describe('Default left.'),
         shift: z.boolean().optional().describe('Shift-click. Default false.'),
         waitMs: z.number().int().min(0).max(10_000).optional().describe('Wait after the click. Default 500.'),
+        format: formatSchema,
       },
     },
-    async ({ bot: botName, slot, button, shift, waitMs }) => {
+    async ({ bot: botName, slot, button, shift, waitMs, format }) => {
       try {
         const { manager, log } = registry.get(botName);
         const bot = await manager.waitOnline();
@@ -312,7 +348,7 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
         await sleep(waitMs ?? 500);
         const { entries } = log.query({ sinceId: cursor, limit: 100 });
         return ok(
-          `Clicked slot ${slot}.\nwindow: ${JSON.stringify(describeWindow(bot), null, 2)}\nmessages:\n${formatEntries(entries, false)}`,
+          `Clicked slot ${slot}.\nwindow: ${JSON.stringify(describeWindow(bot, format), null, 2)}\nmessages:\n${formatEntries(entries, false, textOptions(bot, format))}`,
         );
       } catch (e) {
         return fail(e);
