@@ -48,14 +48,21 @@
 - `place-entity`：盔甲座。
 - `trade`：列出報價；兩種報價（單一材料、兩種材料）各交易多次，背包變化正確。
 - `fish`：釣到後漁獲常落在撿取範圍外，會回報地上的掉落物。
-- 機器人剛上線或剛傳送時，區塊與實體還沒載入，需要等一下。
+- 機器人剛傳送時，區塊與實體還沒載入，需要等一下；`bot-create`、`reconnect` 已改為等附近區塊載入再回傳。
+
+## 互動工具（2026-12-09，Paper 26.2 + Via，Residence、NextEco、VaultUnlocked）
+
+- `get-hud`：原版指令建立的側邊欄（標題粗體金色、個別顯示名稱、`fixed` 數字格式、`#` 開頭的項目不顯示、隊伍前綴與顏色）、boss bar（進度、顏色、`notched_10`）、Tab 名稱與列表分數、頭上分數都和設定一致；重新連線後伺服器會重送，狀態一樣。修正：預設數字顏色依位置不同（側邊欄紅、Tab 黃、頭上分數無色）。
+- Residence（NextEco 經由 VaultUnlocked 扣款建立領地）：非成員挖掘回報「Not broken」、放置回報「Not placed」、開箱子沒有視窗，都帶出插件的 action bar 訊息；擁有者開箱子有視窗。領地預設擋下非成員傳送進入（`You don't have teleport access.`）。
+- `use-item` 按住 2 秒吃麵包：飢餓值 0 → 5。
+- 修正：`interact-block` 對空氣方塊直接回傳錯誤，不送出封包。
 
 
 ## 未驗證
 
 - 死亡後單獨的 `respawned` 事件（測試時死亡後 70 ms 就被踢）。
 - 需要先取得物品的 GUI 操作（例如商店購買後物品進背包）、shift-click、右鍵點擊。
-- `get-hud` 的側邊欄、boss bar、Tab header／footer（Folia 沒有計分板與 boss bar 指令；目前只有單元測試）。
-- `use-item` 打開選單、吃東西（測試時飢餓值是滿的）；`sneak`；Residence 領地保護（建立領地需要經濟插件）；插件商店的交易視窗。
+- `get-hud` 的 Tab header／footer（原版沒有指令可設定，目前只有單元測試）。
+- `use-item` 打開選單；`sneak`；插件商店的交易視窗。
 - NBT byte 欄位（例如 `bold`）在 json 裡是 `1`，不是 `true`；目前沒有轉換。
 - `npm audit`：yggdrasil 底下的 `uuid` 有 moderate 弱點（GHSA-w5hq-g745-h8pq），只在 Microsoft/Mojang 驗證時用到，離線模式不受影響，暫不處理。

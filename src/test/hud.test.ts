@@ -69,6 +69,16 @@ test('reset_score, legacy remove action, objective removal', () => {
   assert.equal(h.sidebar(), undefined);
 });
 
+test('default number color depends on the slot', () => {
+  const h = new HudTracker(id);
+  h.handle('scoreboard_objective', { name: 'hp', action: 0, displayText: 'HP' });
+  h.handle('scoreboard_display_objective', { position: 0, name: 'hp' });
+  h.handle('scoreboard_score', { itemName: 'Bob', scoreName: 'hp', value: 7 });
+  assert.deepEqual(h.scoresIn(0)!.scores.get('Bob'), { value: 7, number: { text: '7', color: 'yellow' } });
+  h.handle('scoreboard_display_objective', { position: 2, name: 'hp' });
+  assert.deepEqual(h.scoresIn(2)!.scores.get('Bob'), { value: 7, number: { text: '7' } });
+});
+
 test('boss bars and tab header/footer', () => {
   const h = new HudTracker(id);
   h.handle('boss_bar', { entityUUID: 'u1', action: 0, title: { text: 'Boss' }, health: 0.5, color: 2, dividers: 1, flags: 1 });

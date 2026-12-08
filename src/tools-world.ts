@@ -217,6 +217,7 @@ export function registerWorldTools(server: McpServer, registry: BotRegistry): vo
         const { manager, log } = registry.get(botName);
         const bot = await manager.waitOnline();
         const block = blockAt(bot, x, y, z);
+        if (/^(cave_|void_)?air$/.test(block.name)) throw new Error(`There is no block at ${x} ${y} ${z} (air).`);
         checkReach(bot, ...box(block), 'block', `${block.name} at ${x} ${y} ${z}`);
         const before = bot.currentWindow;
         const cursor = log.lastId;

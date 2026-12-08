@@ -9,7 +9,7 @@ import { languageOf, toPlainText } from './text.js';
 import { describeButton, findButtons, type Button } from './click.js';
 import {
   botSchema, compile, describeItem, describeWindow, entryLine, fail, formatEntries, formatSchema, ignoreCaseSchema,
-  json, matchSchema, ok, round, sleep, textOptions, toMinecraftAngles, typesSchema,
+  json, matchSchema, ok, round, sleep, textOptions, toMinecraftAngles, typesSchema, withTimeout,
 } from './tool-kit.js';
 import { registerHudTools } from './tools-hud.js';
 import { registerItemTools } from './tools-items.js';
@@ -450,6 +450,7 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
       try {
         const { manager, log } = registry.get(botName);
         const bot = await manager.reconnect();
+        await withTimeout(bot.waitForChunksToLoad(), 5000, 'Chunk loading').catch(() => {});
         return ok(`Reconnected as ${bot.username}. cursor=${log.lastId}`);
       } catch (e) {
         return fail(e);
@@ -521,7 +522,9 @@ function registerBotTools(server: McpServer, registry: BotRegistry): void {
         return fail(e);
       }
       try {
-        await entry.manager.waitOnline(timeoutMs ?? 20_000);
+        const bot = await entry.manager.waitOnline(timeoutMs ?? 20_000);
+        // Chunks around the bot arrive after spawn; block tools fail until they do.
+        await withTimeout(bot.waitForChunksToLoad(), 5000, 'Chunk loading').catch(() => {});
         return json(describeEntry(entry, idle));
       } catch (e) {
         // Do not leave a bot retrying in the background after a failed create.

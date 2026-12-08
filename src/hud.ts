@@ -253,9 +253,13 @@ export class HudTracker {
     return { text: '', extra };
   }
 
-  private numberOf(o: Objective, s: Score): unknown {
+  /** Number shown for a score. Without a format the client styles it per slot: sidebar red, tab list yellow, below name plain. */
+  private numberOf(o: Objective, s: Score, slot: number): unknown {
     const format = s.format ?? o.format;
-    if (!format) return { text: String(s.value), color: 'red' };
+    if (!format) {
+      const color = slot === SLOT_LIST ? 'yellow' : slot === SLOT_BELOW_NAME ? undefined : 'red';
+      return color ? { text: String(s.value), color } : { text: String(s.value) };
+    }
     if (format.kind === 'blank') return undefined;
     if (format.kind === 'fixed') return format.text;
     return { ...format.style, text: String(s.value) };
@@ -280,7 +284,7 @@ export class HudTracker {
       .sort(([a, x], [b, y]) => y.value - x.value || a.toLowerCase().localeCompare(b.toLowerCase()))
       .slice(0, SIDEBAR_MAX_LINES)
       .map(([owner, s]): SidebarLine => {
-        const number = this.numberOf(o, s);
+        const number = this.numberOf(o, s, SLOT_SIDEBAR);
         return { owner, text: s.display ?? this.decorated(owner), value: s.value, ...(number !== undefined ? { number } : {}) };
       });
     return { objective: name, title: o.title, lines };
@@ -293,7 +297,7 @@ export class HudTracker {
     if (name === undefined || !o) return undefined;
     const scores = new Map<string, { value: number; number?: unknown }>();
     for (const [owner, s] of o.scores) {
-      const number = this.numberOf(o, s);
+      const number = this.numberOf(o, s, slot);
       scores.set(owner, { value: s.value, ...(number !== undefined ? { number } : {}) });
     }
     return { objective: name, title: o.title, scores };
