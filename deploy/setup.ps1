@@ -3,11 +3,13 @@
 # ABMPT-TestDummy 中央服務的安裝與升級（Windows；Linux/macOS 用 setup.sh）。會處理：
 #   config/config.conf   不存在時從 config.conf.example 建立；舊格式升級到目前的 config.version
 #   secrets/token        AI 連線用的 token；不存在時產生（只顯示這一次）
-#   啟動服務並等待 /health
+#   .env                 TESTDUMMY_BIND_IP 與 TESTDUMMY_PORT：AI 連線用的主機位址與埠號
+#                        （預設 0.0.0.0，即所有介面，與 3400）
+#   啟動服務、等待 /health，最後顯示埠號與 MCP 網址
 #
 # 用法（在 deploy 目錄）：.\setup.ps1
 #                        .\setup.ps1 upgrade   （git pull 之後，不問任何問題）
-# 可以重複執行：已存在的設定與 token 預設保留。本腳本不會執行 git pull，也不會修改 AI 用戶端設定。
+# 可以重複執行：已存在的設定、位址、埠號與 token 預設保留。本腳本不會執行 git pull，也不會修改 AI 用戶端設定。
 # 相容 Windows PowerShell 5.1；本檔需存成含 BOM 的 UTF-8。
 
 [CmdletBinding()]
@@ -27,6 +29,8 @@ $ConfigExample = 'config/config.conf.example'
 # 本腳本寫出的 config.conf 格式版本；與 src/config.ts 的 CONFIG_VERSION 相同
 $ConfigVersion = 1
 $Token = 'secrets/token'
+$EnvFile = '.env'
+$DefaultPort = 3400   # .env 的 TESTDUMMY_PORT；容器內固定監聽 3400
 $Utf8NoBom = New-Object System.Text.UTF8Encoding $false
 
 function Write-Bold([string]$Text) { Write-Host ''; Write-Host $Text -ForegroundColor White }
@@ -69,6 +73,68 @@ function Write-Lf([string]$Path, [string[]]$Lines) {
     [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot $Path), (($Lines -join "`n") + "`n"), $Utf8NoBom)
 }
 
+# .env：讀取 KEY 的值（沒有時回傳空字串）
+function Get-EnvValue([string]$Key) {
+    $path = Join-Path $PSScriptRoot $EnvFile
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return '' }
+    $line = Get-Content -LiteralPath $path -Encoding UTF8 | Where-Object { $_ -match "^$Key=" } | Select-Object -Last 1
+    if (-not $line) { return '' }
+    return ($line -replace "^$Key=", '').Trim()
+}
+
+# .env：取代 KEY 那一行，沒有就加上（檔案不存在時建立並加上說明）
+function Set-EnvValue([string]$Key, [string]$Value) {
+    $path = Join-Path $PSScriptRoot $EnvFile
+    if (Test-Path -LiteralPath $path -PathType Leaf) { $lines = @(Get-Content -LiteralPath $path -Encoding UTF8) }
+    else { $lines = @('# Written by setup.sh / setup.ps1; read by docker compose. Change it by re-running setup.') }
+    if ($lines -match "^$Key=") { $lines = $lines -replace "^$Key=.*$", "$Key=$Value" }
+    else { $lines += "$Key=$Value" }
+    Write-Lf $EnvFile $lines
+}
+
+function Test-Port([string]$Value) {
+    return ($Value -match '^[0-9]+$') -and ([int64]$Value -ge 1) -and ([int64]$Value -le 65535)
+}
+
+function Test-IPv4([string]$Value) { return $Value -match '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' }
+
+# 這台主機的 IPv4 位址（不含 127.x 與 169.254.x）
+function Get-HostIPs {
+    try {
+        return @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop |
+            Where-Object { $_.IPAddress -notmatch '^(127|169\.254)\.' } | ForEach-Object { $_.IPAddress })
+    }
+    catch { return @() }
+}
+
+# 埠號在 $Bind 上已被占用、Docker 無法發布時回傳占用者（其他容器或程式），沒有時回傳 $null。
+# 本服務目前發布的埠不算：容器會重建，先釋放它。
+function Get-PortHolder([int]$Port, [string]$Bind) {
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $me = "$(& docker compose ps -q $Service 2> $null)".Trim()
+        if ($me) {
+            $ours = @(& docker port $me 2> $null) | ForEach-Object { if ($_ -match ':([0-9]+)$') { [int]$Matches[1] } }
+            if ($ours -contains $Port) { return $null }
+        }
+        foreach ($line in @(& docker ps --no-trunc --format '{{.ID}} {{.Names}} {{.Ports}}' 2> $null)) {
+            $parts = "$line" -split ' ', 3
+            if ($parts.Count -ge 3 -and $parts[0] -ne $me -and $parts[2].Contains(":$Port->")) { return "容器 $($parts[1])" }
+        }
+    }
+    catch { }
+    finally { $ErrorActionPreference = $saved }
+    $conn = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue |
+        Where-Object { $Bind -eq '0.0.0.0' -or $_.LocalAddress -in @($Bind, '0.0.0.0', '::') } | Select-Object -First 1
+    if ($conn) {
+        $proc = Get-Process -Id $conn.OwningProcess -ErrorAction SilentlyContinue
+        if ($proc) { return "程式 $($proc.ProcessName)" }
+        return '未知的程式'
+    }
+    return $null
+}
+
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Stop-Setup '找不到 docker' }
 if (-not (Invoke-Quiet @('info'))) { Stop-Setup 'Docker daemon 沒有在執行' }
 if (-not (Invoke-Quiet @('compose', 'version'))) { Stop-Setup '需要 Docker Compose v2（docker compose）' }
@@ -108,6 +174,22 @@ while ($current -lt $ConfigVersion) {
     Write-Ok "$Config 升級到第 $current 版"
 }
 
+# ---- .env：埠號 ---------------------------------------------------------------------
+$Port = Get-EnvValue 'TESTDUMMY_PORT'
+if ($Port -and -not (Test-Port $Port)) {
+    if ($Mode -eq 'upgrade') { Stop-Setup "$EnvFile 的 TESTDUMMY_PORT 是 '$Port'，不是埠號。請執行 .\setup.ps1 重新選擇。" }
+    Write-Warn "$EnvFile 的 TESTDUMMY_PORT 是 '$Port'，不是埠號；改用 $DefaultPort。"
+    $Port = ''
+}
+if (-not $Port) { $Port = "$DefaultPort" }
+$Bind = Get-EnvValue 'TESTDUMMY_BIND_IP'
+if ($Bind -and -not (Test-IPv4 $Bind)) {
+    if ($Mode -eq 'upgrade') { Stop-Setup "$EnvFile 的 TESTDUMMY_BIND_IP 是 '$Bind'，不是 IPv4 位址。請執行 .\setup.ps1 重新選擇。" }
+    Write-Warn "$EnvFile 的 TESTDUMMY_BIND_IP 是 '$Bind'，不是 IPv4 位址；改用 0.0.0.0。"
+    $Bind = ''
+}
+if (-not $Bind) { $Bind = '0.0.0.0' }
+
 # ---- 模式 ---------------------------------------------------------------------------
 $hasToken = (Test-Path -LiteralPath $Token -PathType Leaf) -and ((Get-Item -LiteralPath $Token).Length -gt 0)
 if ($hasToken) {
@@ -115,7 +197,7 @@ if ($hasToken) {
         Write-Bold '找到既有的安裝'
         Write-Host '    1) 升級   保留所有設定與 token，並重新建置、重啟服務'
         Write-Host '              （請先自行 git pull；本腳本不會執行）'
-        Write-Host '    2) 設定   檢查設定，或重新產生 token'
+        Write-Host '    2) 設定   更改位址或埠號，或重新產生 token'
         while (-not $Mode) {
             $choice = Read-Host '  選擇 [1]'
             if (-not $choice) { $choice = '1' }
@@ -136,8 +218,9 @@ else {
 
 # ---- token --------------------------------------------------------------------------
 $newToken = $null
+$started = $false
 if ($Mode -eq 'setup') {
-    Write-Bold 'AI 連線用的 token'
+    Write-Bold '1/2  AI 連線用的 token'
     if ($hasToken -and -not (Test-Yes 'token 已存在。要重新產生嗎？（所有 AI 用戶端都要改用新的 token）' 'N')) {
         Write-Ok "保留既有的 $Token"
     }
@@ -160,6 +243,50 @@ if ($Mode -eq 'setup') {
     }
 }
 
+# ---- 埠號 ---------------------------------------------------------------------------
+if ($Mode -eq 'setup') {
+    Write-Bold '2/2  位址與埠號'
+    $oldBind = Get-EnvValue 'TESTDUMMY_BIND_IP'
+    $oldPort = Get-EnvValue 'TESTDUMMY_PORT'
+    $ips = Get-HostIPs
+    Write-Host '  服務要發布在哪個主機位址。0.0.0.0 = 所有介面（預設），127.0.0.1 = 只給這台主機上的 AI。'
+    Write-Host '  Docker 發布的埠會繞過防火牆規則，請只在受信任的區網使用。'
+    Write-Host "  這台主機的 IP：$(if ($ips) { $ips -join ', ' } else { '（偵測不到）' })"
+    while ($true) {
+        $answer = Read-Host "  綁定位址 [$Bind]"
+        if (-not $answer) { $answer = $Bind }
+        $answer = $answer.Trim()
+        if (-not (Test-IPv4 $answer)) { Write-Warn '請輸入 IPv4 位址，例如 0.0.0.0、127.0.0.1 或 192.168.1.10。'; continue }
+        if ($answer -notin (@('0.0.0.0', '127.0.0.1') + $ips)) {
+            Write-Warn "$answer 不是這台主機的 IP，Docker 無法在上面發布。"
+            if (-not (Test-Yes '仍然使用嗎？' 'N')) { continue }
+        }
+        $Bind = $answer
+        break
+    }
+    Set-EnvValue 'TESTDUMMY_BIND_IP' $Bind
+    Write-Ok "綁定位址：$Bind"
+    Write-Host ''
+    Write-Host "  AI 透過 http://<位址>:<埠號>/mcp 連線。預設埠號 $DefaultPort。"
+    while ($true) {
+        $answer = Read-Host "  AI 連線用的埠號 [$Port]"
+        if (-not $answer) { $answer = $Port }
+        $answer = $answer.Trim()
+        if (-not (Test-Port $answer)) { Write-Warn '請輸入 1 到 65535 的埠號。'; continue }
+        $holder = Get-PortHolder ([int]$answer) $Bind
+        if ($holder) { Write-Warn "埠號 $answer 在 $Bind 上已被 ${holder} 使用，請換一個。"; continue }
+        $Port = $answer
+        break
+    }
+    Set-EnvValue 'TESTDUMMY_PORT' $Port
+    Write-Ok "埠號：$Port"
+    if (($oldPort -and $oldPort -ne $Port) -or ($oldBind -and $oldBind -ne $Bind)) { Write-Warn '位址或埠號改變了：所有 AI 用戶端的網址都要跟著改。' }
+}
+else {
+    if (-not (Get-EnvValue 'TESTDUMMY_BIND_IP')) { Set-EnvValue 'TESTDUMMY_BIND_IP' $Bind; Write-Ok "在 $EnvFile 寫入 TESTDUMMY_BIND_IP=$Bind" }
+    if (-not (Get-EnvValue 'TESTDUMMY_PORT')) { Set-EnvValue 'TESTDUMMY_PORT' $Port; Write-Ok "在 $EnvFile 寫入 TESTDUMMY_PORT=$Port" }
+}
+
 # ---- 啟動 ---------------------------------------------------------------------------
 Write-Host ''
 if ($Mode -eq 'setup' -and -not (Test-Yes '現在啟動（或重啟）服務嗎？' 'Y')) {
@@ -167,6 +294,9 @@ if ($Mode -eq 'setup' -and -not (Test-Yes '現在啟動（或重啟）服務嗎�
     Write-Host '  之後可以用這個指令啟動：docker compose up -d --build --force-recreate'
 }
 else {
+    # 在舊容器移除之前檢查：埠號被占用時 compose up 會在舊容器移除後才失敗，服務就停著了
+    $holder = Get-PortHolder ([int]$Port) $Bind
+    if ($holder) { Stop-Setup "埠號 $Port 在 $Bind 上已被 ${holder} 使用。服務沒有被變更。請釋放該埠，或執行 .\setup.ps1 選「設定」換一個埠號。" }
     & docker compose up -d --build --force-recreate
     if ($LASTEXITCODE -ne 0) { Stop-Setup "docker compose up 失敗（exit code $LASTEXITCODE）" }
     Write-Host -NoNewline '  等待服務就緒 '
@@ -188,7 +318,23 @@ else {
         exit 1
     }
     Write-Ok '服務已啟動'
+    $started = $true
 }
+
+# 綁在所有介面時，用有預設閘道的網卡的 IPv4 位址（通常就是區網位址）
+$server = $null
+if ($Bind -ne '0.0.0.0') { $server = $Bind }
+else { try {
+    $server = Get-NetIPConfiguration -ErrorAction Stop | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } |
+        ForEach-Object { $_.IPv4Address.IPAddress } | Select-Object -First 1
+} catch { } }
+if (-not $server) { $server = '<這台主機的位址>' }
+$url = "http://${server}:$Port/mcp"
+Write-Host ''
+if ($started) { Write-Host "  埠號：   $Port" -ForegroundColor White }
+else { Write-Host "  埠號：   $Port（服務啟動後）" -ForegroundColor White }
+Write-Host "  綁定位址：$Bind"
+Write-Host "  MCP 網址：$url"
 
 if ($Mode -ne 'setup') { exit 0 }
 
@@ -200,12 +346,13 @@ if ($newToken) {
     Write-Host ''
     Remove-Variable newToken
 }
+Write-Host ''
 Write-Host '  接下來：'
 Write-Host '    在每台 AI 所在的機器設定環境變數 ABMPT_TESTDUMMY_TOKEN（值為上面的 token），'
 Write-Host '    再把下面的設定加進 .mcp.json 的 mcpServers（其他用戶端見 docs/CLIENT-SETUP.md）：'
 Write-Host ''
 Write-Host '      "ABMPT-TestDummy": {'
 Write-Host '        "type": "http",'
-Write-Host '        "url": "http://<這台主機的位址>:3400/mcp",'
+Write-Host "        `"url`": `"$url`","
 Write-Host '        "headers": { "Authorization": "Bearer ${ABMPT_TESTDUMMY_TOKEN}" }'
 Write-Host '      }'

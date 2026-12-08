@@ -1,6 +1,6 @@
 # 部署與維運
 
-> 最後修改：2026-12-08 ｜ 基於 commit：`280b9d1`
+> 最後修改：2026-12-08 ｜ 基於 commit：`8d27377`
 
 相關文件：[設定 AI 用戶端](CLIENT-SETUP.md)、[MCP 工具一覽](MCP-TOOLS.md)、[開發說明](PROJECT-DEV.md)。
 
@@ -19,6 +19,7 @@ ABMPT-TestDummy 以 Docker Compose 部署成區網內常駐的中央服務。所
 | `config/config.conf.example` | 是 | 設定範例 |
 | `config/config.conf` | 否 | 實際設定，由 setup 從範例建立 |
 | `secrets/token` | 否 | AI 連線用的 token，由 setup 產生 |
+| `.env` | 否 | 綁定位址 `TESTDUMMY_BIND_IP` 與埠號 `TESTDUMMY_PORT`，由 setup 寫入，docker compose 自動讀取 |
 
 容器內的對應：`config/config.conf` 以唯讀掛在 `/config/config.conf`，`secrets/` 以唯讀掛在 `/run/secrets/`。token 不經過環境變數，所以 `docker inspect` 看不到它。容器以專用的 uid 10001 執行。
 
@@ -36,8 +37,12 @@ sudo ./setup.sh               # Windows：.\setup.ps1
 
 1. 建立 `config/config.conf`（從範例複製；已存在就沿用），舊格式會升級到目前的 `config.version`。
 2. 產生 `secrets/token`（隨機 32 位元組，hex）。
-3. Linux／macOS：把 `secrets/` 的擁有者設成 uid 10001，token 權限設成 400。
-4. 執行 `docker compose up -d --build --force-recreate`，等到 `/health` 回應為止。
+3. 詢問綁定位址（預設 `0.0.0.0`，即所有介面；也可以選這台主機的某個 IP，或 `127.0.0.1` 只給本機用）與埠號（預設 `3400`），寫進 `.env`。埠號已被其他容器或程式占用時會要求換一個。
+4. Linux／macOS：把 `secrets/` 的擁有者設成 uid 10001，token 權限設成 400。
+5. 確認埠號沒有被占用，再執行 `docker compose up -d --build --force-recreate`，等到 `/health` 回應為止。
+6. 顯示埠號、綁定位址與 MCP 網址（`upgrade` 也會顯示）。
+
+`setup.sh` 在終端機中用 [gum](https://github.com/charmbracelet/gum) 顯示選單（方向鍵移動、Enter 確認、Ctrl+C 取消），做法與 ABMPT 相同。沒有 gum 時會先安裝（只限 Linux）：系統套件庫有就用 apt 安裝；沒有時詢問要加入 Charm 的 APT 套件庫（repo.charm.sh，有簽章），或從 GitHub 下載固定版本並比對 SHA-256。設定環境變數 `TESTDUMMY_SETUP_PLAIN=1`、gum 無法安裝，或不在終端機中執行時，改用純文字輸入。`setup.ps1` 一律用文字輸入。
 5. 顯示 token（**只顯示這一次**）和用戶端設定範例。
 
 之後要查看 token：`sudo cat deploy/secrets/token`（Windows：`Get-Content deploy\secrets\token`）。
@@ -66,7 +71,7 @@ sudo ./setup.sh               # Windows：.\setup.ps1
 
 改完後在 `deploy/` 執行 `docker compose up -d --force-recreate` 套用。
 
-埠號與綁定位址在 `docker-compose.yml` 的 `ports` 設定。預設是 `"3400:3400"`（所有介面），只給本機用時改成 `"127.0.0.1:3400:3400"`。
+要更改綁定位址或埠號，重新執行 setup 並選「設定」。容器內固定監聽 3400，`.env` 只改主機端發布的位址與埠號。改了之後，所有 AI 用戶端的網址都要跟著改。
 
 ## 升級
 
@@ -76,7 +81,7 @@ cd deploy
 sudo ./setup.sh upgrade       # Windows：.\setup.ps1 upgrade
 ```
 
-`upgrade` 不會問任何問題：保留設定與 token，升級設定檔格式，重新建置並重啟服務。服務重啟時，所有機器人都會離線並被清除。
+`upgrade` 不會問任何問題：保留設定、綁定位址、埠號與 token，升級設定檔格式，重新建置並重啟服務。服務重啟時，所有機器人都會離線並被清除。
 
 ## 維運
 

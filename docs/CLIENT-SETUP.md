@@ -1,10 +1,10 @@
 # 設定 AI 用戶端
 
-> 最後修改：2026-12-08 ｜ 基於 commit：`280b9d1`
+> 最後修改：2026-12-08 ｜ 基於 commit：`8d27377`
 
 相關文件：[部署與維運](DEPLOY.md)、[MCP 工具一覽](MCP-TOOLS.md)、[開發說明](PROJECT-DEV.md)。
 
-AI 透過 HTTP 連到中央服務 `http://<服務主機>:3400/mcp`，以 Bearer token 驗證。服務的部署見 [DEPLOY.md](DEPLOY.md)。機器人由 AI 用 `bot-create` 指定伺服器位址、遊戲埠和名稱建立；服務可以同時管理多個機器人（預設上限 10 個），所有 AI 共用。
+AI 透過 HTTP 連到中央服務 `http://<服務主機>:3400/mcp`，以 Bearer token 驗證。埠號預設 3400，部署時可以在 setup 更改，以 setup 最後顯示的 MCP 網址為準。服務的部署見 [DEPLOY.md](DEPLOY.md)。機器人由 AI 用 `bot-create` 指定伺服器位址、遊戲埠和名稱建立；服務可以同時管理多個機器人（預設上限 10 個），所有 AI 共用。
 
 ## 準備
 

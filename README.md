@@ -1,6 +1,6 @@
 # ABMPT-TestDummy
 
-> 最後修改：2026-12-08 ｜ 基於 commit：`280b9d1`
+> 最後修改：2026-12-08 ｜ 基於 commit：`8d27377`
 
 > [!WARNING]
 > **請勿用於生產環境。** 本專案是開發時使用的測試工具。機器人以離線模式（`online-mode=false`）登入，不做任何帳號驗證；AI 可以用機器人的身分執行它權限內的任何指令。服務是純 HTTP、所有 AI 共用一個 token，而且不限制機器人能連線的主機。請只在受信任的開發用區網中使用，只連線到開發用的測試伺服器，不要把服務的埠開放到網際網路。
@@ -26,9 +26,9 @@ cd ABMPT-TestDummy/deploy
 sudo ./setup.sh               # Windows：.\setup.ps1
 ```
 
-腳本會建立 `deploy/config/config.conf`（設定）與 `deploy/secrets/token`（AI 連線用的 token，只顯示這一次），以 Docker Compose 建置並啟動服務，最後印出用戶端設定範例。它不會修改任何 AI 用戶端的設定檔。AI 連到 `http://<服務主機>:3400/mcp`，以 `Authorization: Bearer <token>` 驗證。
+腳本會建立 `deploy/config/config.conf`（設定）與 `deploy/secrets/token`（AI 連線用的 token，只顯示這一次），詢問綁定位址與埠號（預設所有介面、3400），以 Docker Compose 建置並啟動服務，最後顯示埠號、MCP 網址與用戶端設定範例。它不會修改任何 AI 用戶端的設定檔。AI 連到 `http://<服務主機>:<埠號>/mcp`，以 `Authorization: Bearer <token>` 驗證。
 
-升級：`git pull` 後在 `deploy/` 執行 `sudo ./setup.sh upgrade`（Windows：`.\setup.ps1 upgrade`），設定與 token 會沿用。
+升級：`git pull` 後在 `deploy/` 執行 `sudo ./setup.sh upgrade`（Windows：`.\setup.ps1 upgrade`），設定、埠號與 token 會沿用。
 
 詳細步驟：
 

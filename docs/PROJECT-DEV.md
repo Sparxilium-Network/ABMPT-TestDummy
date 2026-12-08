@@ -1,6 +1,6 @@
 # 開發說明
 
-> 最後修改：2026-12-08 ｜ 基於 commit：`280b9d1`
+> 最後修改：2026-12-08 ｜ 基於 commit：`8d27377`
 
 相關文件：[設定 AI 用戶端](CLIENT-SETUP.md)、[MCP 工具一覽](MCP-TOOLS.md)。新增或修改工具時，要同步更新 MCP-TOOLS.md。
 
@@ -34,7 +34,7 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 | `src/` | 程式碼（見下表） |
 | `src/test/` | 單元測試（`node:test`） |
 | `scripts/smoke.mjs` | MCP 端到端 smoke test：以 HTTP 連到執行中的服務（token 取自 `ABMPT_TESTDUMMY_TOKEN`），依序呼叫 `CALLS` 環境變數中的工具 |
-| `deploy/` | 部署目錄：`docker-compose.yml`、`setup.sh`（Linux／macOS）、`setup.ps1`（Windows）、`config/config.conf.example`；setup 產生的 `config/config.conf` 與 `secrets/token` 不進版本控制，也不進 build context（`.dockerignore`）。見 [DEPLOY.md](DEPLOY.md) |
+| `deploy/` | 部署目錄：`docker-compose.yml`、`setup.sh`（Linux／macOS）、`setup.ps1`（Windows）、`config/config.conf.example`；setup 產生的 `config/config.conf`、`secrets/token` 與 `.env` 不進版本控制，也不進 build context（`.dockerignore`）。見 [DEPLOY.md](DEPLOY.md) |
 | `.gitattributes` | 讓 `*.sh`、`deploy/docker-compose.yml`、`deploy/config/*.example` 一律以 LF 換行 |
 | `Dockerfile`、`.dockerignore` | Docker 映像檔：建置階段編譯並跑單元測試，執行階段只含正式相依與 `dist/` |
 | `scripts/licenses.mjs` | 從 `package-lock.json` 產生第三方授權清單，並檢查授權允許清單 |
@@ -80,6 +80,9 @@ smoke test 見下方「測試中央服務」。
 - 偵測到容器狀態是 `restarting`／`exited` 時立刻停下並顯示 log，不要等到逾時。
 - `setup.ps1` 要相容 Windows PowerShell 5.1：檔案存成 UTF-8 **含 BOM**；不用三元運算子、`&&`；傳給原生程式的引數不要含雙引號（5.1 會吃掉）；`ErrorActionPreference=Stop` 時原生程式的 stderr 會變成例外，呼叫 docker 時要暫時放寬（`Invoke-Quiet`）；參數上的 `ValidateSet` 會一直綁在變數上，不要把參數變數重新賦值成清單以外的值。
 - `setup.sh` 的訊息與註解一律使用英文（只含 ASCII）。
+- `setup.sh` 的畫面用 gum，函式（`ask_yes`、`ask_text`、`choose`、gum 的安裝與 SHA-256 檢查）照 ABMPT 的 `deploy/setup.sh`；要更新 gum 版本時兩邊一起改。`$(...)` 裡呼叫的提示函式，說明文字一律寫到 stderr，stdout 只留答案。
+- 綁定位址與埠號存在 `deploy/.env`（`TESTDUMMY_BIND_IP`、`TESTDUMMY_PORT`），只影響 `docker-compose.yml` 的 `ports`；容器內固定監聽 3400，健康檢查也用 3400。`docker compose up` 之前先檢查埠號沒有被其他容器或程式占用，避免舊容器已移除、新容器卻起不來。
+- PowerShell 字串裡變數後面緊接中文字時要寫成 `${變數}`：中文字可以是變數名稱的一部分。
 - 寫給容器讀的檔案（`config.conf`、`token`）用不含 BOM 的 UTF-8 與 LF。
 
 測試中央服務（在 `deploy/` 部署後，在專案根目錄執行；測試閒置回收時可以把 `config.conf` 的 `idle-timeout` 改成 1，再 `setup upgrade`）：

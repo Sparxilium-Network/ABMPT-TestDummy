@@ -29,6 +29,7 @@
 
 - `setup.ps1`（Windows PowerShell 5.1）：首次安裝、`upgrade`（token 不變、修改後的設定生效）、既有安裝選「設定」並保留 token、設定錯字時 8 秒內偵測到容器 restarting 並顯示 `unknown setting` 的 log。
 - `setup.sh`：在 `docker:29-cli` 容器（Alpine + bash）裡經 Docker socket 執行；首次安裝後 token 為 `-r-------- 10001 10001`；`upgrade` token 不變；`--help` 正常；未知參數 exit 2。英文版同樣通過。
+- 綁定位址與埠號（2026-12-08）：`setup.ps1` 選 127.0.0.1:3401 後容器發布為 `127.0.0.1:3401`；輸入錯誤的位址、非數字埠號、已被占用的埠號（本機程式）都會要求重填；選回服務自己正在用的埠號可以通過；`upgrade` 最後顯示埠號與 MCP 網址。`setup.sh`（純文字）：選到其他容器占用的埠號會要求重填；`upgrade` 時 `.env` 的埠號被占用會在動到服務前停止。gum：在 pty 中以按鍵操作選單、確認、位址清單、文字輸入正常；GitHub 下載在 SHA-256 不符時不安裝、相符時安裝。
 - 容器：uid 10001；`/config/config.conf` 與 `/run/secrets` 皆唯讀；環境變數中沒有 token；映像檔 `/app` 不含 deploy/。
 
 ## 發現並修正的問題

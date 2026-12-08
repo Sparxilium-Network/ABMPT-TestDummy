@@ -13,3 +13,6 @@ dist/
 # 部署目錄中由 setup 產生的設定與 token
 deploy/config/config.conf
 deploy/secrets/
+
+# setup 寫入的對外埠號
+deploy/.env
