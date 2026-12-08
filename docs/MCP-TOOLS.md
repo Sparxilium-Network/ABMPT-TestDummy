@@ -1,8 +1,8 @@
 # MCP 工具一覽
 
-> 最後修改：2026-12-09 ｜ 基於 commit：`1f02c4c`
+> 最後修改：2026-12-09 ｜ 基於 commit：`4ee2af6`
 
-共 14 個工具：3 個管理機器人，其餘 11 個操作某一個機器人。AI 連線時會自動取得每個工具的描述與參數格式，以及整體的使用說明；本文件是給人看的整理。用戶端的連線設定見 [CLIENT-SETUP.md](CLIENT-SETUP.md)。
+共 15 個工具：3 個管理機器人，其餘 12 個操作某一個機器人。AI 連線時會自動取得每個工具的描述與參數格式，以及整體的使用說明；本文件是給人看的整理。用戶端的連線設定見 [CLIENT-SETUP.md](CLIENT-SETUP.md)。
 
 相關文件：[開發說明](PROJECT-DEV.md)。
 
@@ -44,7 +44,17 @@
 
 **游標**：`send-chat`、`run-command` 會回傳送出前的 `cursor`。把它當作 `sinceId` 傳給 `read-chat` 或 `wait-for-message`，就只會看到之後收到的訊息。`bot-status` 的 `lastMessageId` 也可以當作游標。
 
-`read-chat` 的 `includeJson` 會一併回傳伺服器送來的原始 chat component，保留 `click_event`、`hover_event` 等欄位，可以用來確認可點擊訊息的內容。
+`read-chat` 的 `includeJson` 會一併回傳伺服器送來的原始 chat component，保留 `click_event`、`hover_event` 等欄位。
+
+**按鈕**：訊息裡有可點擊、可懸停或 Shift 點擊插入文字的部分時，`read-chat`、`run-command`、`wait-for-message`、`click-window` 會在該則訊息下方逐一列出，例如：
+
+```
+#12 ... [system] Trade from Bob: [Accept] [Deny]
+    button [1] "[Accept]" run_command /trade accept 3 (hover: Click to accept)
+    button [2] "[Deny]" run_command /trade deny 3
+```
+
+用 `click-chat` 指定訊息編號與按鈕來點擊，見下方「聊天按鈕」。
 
 ## 顏色與格式（`format`）
 
@@ -91,6 +101,27 @@ tagged:  <gold>[Shop] </gold><green>Bought! </green>Balance <yellow><bold>100</b
 |---|---|---|
 | `read-chat` | `sinceId`、`limit`（預設 50）、`types`、`match`、`ignoreCase`、`includeJson`、`format`（皆選填） | 讀取訊息紀錄。有 `sinceId` 時，從最舊的開始回傳（可以往後翻頁）；沒有時回傳最新的幾筆。 |
 | `wait-for-message` | `match`、`ignoreCase`、`sinceId`、`types`、`timeoutMs`（預設 10000，最多 120000）、`format` | 等待符合的訊息出現。沒有 `sinceId` 時，只算呼叫之後收到的訊息。逾時回傳 `isError`。 |
+
+## 聊天按鈕
+
+| 工具 | 參數 | 說明 |
+|---|---|---|
+| `click-chat` | `messageId`、`button`（按鈕文字的一部分，不分大小寫）、`index`（按鈕編號）、`shift`、`send`、`append`、`settleMs`（預設 1000）、`format` | 像玩家一樣點擊訊息裡的按鈕，回傳之後收到的訊息。不給 `button` 和 `index` 時只列出按鈕。`button` 符合多個按鈕時回傳錯誤並列出，請改用 `index`。 |
+
+各種點擊動作的處理：
+
+| 動作 | 處理 |
+|---|---|
+| `run_command` | 送出該指令。Paper 的 `ClickEvent.callback` 也是透過這個動作或 `custom` 觸發，同樣可以點。 |
+| `custom`（1.21.6 以後） | 送出 `custom_click_action` 封包（id 與 payload），插件以 `PlayerCustomClickEvent` 接收。payload 由伺服器送來的 NBT 轉成 JSON 再轉回 NBT，數值型別可能不同（整數一律送 int、小數送 double）。 |
+| `suggest_command` | 遊戲裡只會填進聊天欄。預設只回傳文字；`send: true` 時送出，`append` 會接在後面（例如補上參數）。 |
+| Shift 點擊（`insertion`） | `shift: true`。和 `suggest_command` 一樣，預設只回傳文字，`send: true` 才送出。 |
+| `open_url`、`copy_to_clipboard` | 只在玩家端作用，回傳網址或文字，不送出任何東西。 |
+| 其他（`open_file`、`change_page`、`show_dialog`） | 不支援。 |
+
+懸停內容會在按鈕列表中顯示：`show_text` 顯示文字（`format: "tagged"` 時帶顏色標記），`show_item` 顯示物品 id、數量與名稱，`show_entity` 顯示實體類型與名稱。
+
+只能點紀錄裡還在的訊息（預設保留最近 500 筆）。1.21.6 以後的客戶端點到需要權限的指令時會先跳確認畫面，機器人會直接送出。
 
 ## 背包與 GUI
 

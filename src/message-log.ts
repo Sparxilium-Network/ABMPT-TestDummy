@@ -78,6 +78,11 @@ export class MessageLog {
     return { entries, lastId: this.lastId, truncated };
   }
 
+  /** The entry with this id, if it is still in the log. */
+  get(id: number): LogEntry | undefined {
+    return this.entries.find((e) => e.id === id);
+  }
+
   /** Resolves with the first matching entry (existing or future), or null on timeout. */
   waitFor(filter: Filter, timeoutMs: number): Promise<LogEntry | null> {
     const existing = this.entries.find((e) => matches(e, filter));

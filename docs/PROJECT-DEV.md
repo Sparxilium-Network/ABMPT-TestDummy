@@ -1,6 +1,6 @@
 # 開發說明
 
-> 最後修改：2026-12-09 ｜ 基於 commit：`1f02c4c`
+> 最後修改：2026-12-09 ｜ 基於 commit：`4ee2af6`
 
 相關文件：[設定 AI 用戶端](CLIENT-SETUP.md)、[MCP 工具一覽](MCP-TOOLS.md)。新增或修改工具時，要同步更新 MCP-TOOLS.md。
 
@@ -54,6 +54,7 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 | `src/bot-manager.ts` | 單一機器人的 mineflayer 連線生命週期（連線、自動重連、手動斷線與重連），並把收到的訊息與事件寫進 `MessageLog` |
 | `src/message-log.ts` | 有容量上限的訊息紀錄：id 游標查詢、`waitFor` |
 | `src/text.ts` | 把 JSON 字串、chat component、NBT component 轉成純文字或 JSON，並去掉 `§` 色碼；`toTagged` 轉成帶標記的文字 |
+| `src/click.ts` | 從 chat component 找出按鈕（點擊、懸停、`insertion`，含繼承），並產生按鈕說明。純函式，單元測試在 `src/test/click.test.ts` |
 | `src/format.ts` | `format: "tagged"` 的轉換：把 chat component（含翻譯、`§` 色碼）轉成類似 MiniMessage 的標記。純函式，不依賴 bot，單元測試在 `src/test/format.test.ts` |
 | `src/tools.ts` | 所有 MCP 工具的定義 |
 

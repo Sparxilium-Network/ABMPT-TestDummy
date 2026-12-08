@@ -36,9 +36,25 @@ const LEGACY_DECORATIONS: Record<string, (typeof DECORATIONS)[number]> = {
 /** Language map: translation key -> format string with %s / %1$s placeholders. */
 export type Language = Record<string, string>;
 
-interface Run {
+/**
+ * Interaction attached to a component and inherited by its children. A new object is created
+ * only where a component sets one of these, so runs from the same button share the object.
+ */
+export interface Interact {
+  click?: Record<string, unknown>;
+  hover?: Record<string, unknown>;
+  insertion?: string;
+}
+
+export interface Run {
   text: string;
   style: Style;
+  interact?: Interact;
+}
+
+/** Style plus the inherited interaction, passed down the component tree. */
+interface Ctx extends Style {
+  interact?: Interact;
 }
 
 /** Vanilla's default look of item lore (shown when the plugin does not override it). */
@@ -52,9 +68,23 @@ export const ITEM_NAME_STYLE: Style = { italic: true };
  * component's own style (e.g. LORE_STYLE).
  */
 export function toTaggedText(component: unknown, lang: Language = {}, base: Style = {}): string {
+  return render(collectRuns(component, lang, base));
+}
+
+/** Plain text of a component (no tags, no escaping), with translations filled in. */
+export function toPlainComponentText(component: unknown, lang: Language = {}): string {
+  return collectRuns(component, lang).map((r) => r.text).join('');
+}
+
+/** Flattens a component into styled text runs, each carrying its inherited interaction. */
+export function collectRuns(component: unknown, lang: Language = {}, base: Style = {}): Run[] {
   const runs: Run[] = [];
   collect(component, base, lang, runs, 0);
-  return render(runs);
+  return runs;
+}
+
+function objectOf(v: unknown): Record<string, unknown> | undefined {
+  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
 }
 
 function normalizeColor(c: unknown): string | undefined {
@@ -65,8 +95,20 @@ function normalizeColor(c: unknown): string | undefined {
   return undefined;
 }
 
-function merge(parent: Style, node: Record<string, unknown>): Style {
-  const style: Style = { ...parent };
+function merge(parent: Ctx, node: Record<string, unknown>): Ctx {
+  const style: Ctx = { ...parent };
+  // 1.21.5+ uses snake_case keys, older versions camelCase.
+  const click = objectOf(node.click_event) ?? objectOf(node.clickEvent);
+  const hover = objectOf(node.hover_event) ?? objectOf(node.hoverEvent);
+  const insertion = typeof node.insertion === 'string' ? node.insertion : undefined;
+  if (click || hover || insertion !== undefined) {
+    style.interact = {
+      ...parent.interact,
+      ...(click ? { click } : {}),
+      ...(hover ? { hover } : {}),
+      ...(insertion !== undefined ? { insertion } : {}),
+    };
+  }
   const color = normalizeColor(node.color);
   if (color) style.color = color;
   for (const d of DECORATIONS) {
@@ -77,14 +119,14 @@ function merge(parent: Style, node: Record<string, unknown>): Style {
   return style;
 }
 
-function collect(node: unknown, parent: Style, lang: Language, out: Run[], depth: number): void {
+function collect(node: unknown, parent: Ctx, lang: Language, out: Run[], depth: number): void {
   if (depth > 64 || node === null || node === undefined) return;
   if (typeof node === 'string') {
     legacy(node, parent, out);
     return;
   }
   if (typeof node === 'number' || typeof node === 'boolean') {
-    out.push({ text: String(node), style: parent });
+    out.push(run(String(node), parent));
     return;
   }
   if (Array.isArray(node)) {
@@ -109,12 +151,12 @@ function collect(node: unknown, parent: Style, lang: Language, out: Run[], depth
   } else if (typeof obj.translate === 'string') {
     translate(obj, style, lang, out, depth);
   } else if (typeof obj.keybind === 'string') {
-    out.push({ text: `[${obj.keybind}]`, style });
+    out.push(run(`[${obj.keybind}]`, style));
   } else if (typeof obj.selector === 'string') {
-    out.push({ text: obj.selector, style });
+    out.push(run(obj.selector, style));
   } else if (obj.score && typeof obj.score === 'object') {
     const score = obj.score as { value?: unknown; name?: unknown };
-    out.push({ text: String(score.value ?? score.name ?? ''), style });
+    out.push(run(String(score.value ?? score.name ?? ''), style));
   }
 
   if (Array.isArray(obj.extra)) {
@@ -122,7 +164,7 @@ function collect(node: unknown, parent: Style, lang: Language, out: Run[], depth
   }
 }
 
-function translate(obj: Record<string, unknown>, style: Style, lang: Language, out: Run[], depth: number): void {
+function translate(obj: Record<string, unknown>, style: Ctx, lang: Language, out: Run[], depth: number): void {
   const key = obj.translate as string;
   const fallback = typeof obj.fallback === 'string' ? obj.fallback : key;
   const format = lang[key] ?? fallback;
@@ -134,7 +176,7 @@ function translate(obj: Record<string, unknown>, style: Style, lang: Language, o
     if (m.index > last) legacy(format.slice(last, m.index), style, out);
     last = re.lastIndex;
     if (m[2] === '%') {
-      out.push({ text: '%', style });
+      out.push(run('%', style));
       continue;
     }
     const index = m[1] !== undefined ? Number(m[1]) - 1 : next++;
@@ -143,16 +185,23 @@ function translate(obj: Record<string, unknown>, style: Style, lang: Language, o
   if (last < format.length) legacy(format.slice(last), style, out);
 }
 
+/** A run with the visual style separated from the interaction. */
+function run(text: string, ctx: Ctx): Run {
+  const { interact, ...style } = ctx;
+  return interact ? { text, style, interact } : { text, style };
+}
+
 /** Splits text on legacy § codes. A color code clears decorations; §r returns to the inherited style. */
-function legacy(text: string, inherited: Style, out: Run[]): void {
+function legacy(text: string, inherited: Ctx, out: Run[]): void {
   if (!text.includes('§')) {
-    out.push({ text, style: inherited });
+    out.push(run(text, inherited));
     return;
   }
-  let style = inherited;
+  const interact = inherited.interact;
+  let style: Ctx = inherited;
   let buf = '';
   const flush = () => {
-    if (buf) out.push({ text: buf, style });
+    if (buf) out.push(run(buf, style));
     buf = '';
   };
   for (let i = 0; i < text.length; i++) {
@@ -166,14 +215,14 @@ function legacy(text: string, inherited: Style, out: Run[]): void {
       flush();
       let hex = '#';
       for (let j = 0; j < 6; j++) hex += text[i + 3 + j * 2].toLowerCase();
-      style = { color: hex };
+      style = { color: hex, interact };
       i += 13;
       continue;
     }
     const colorIndex = '0123456789abcdef'.indexOf(code);
     if (colorIndex >= 0) {
       flush();
-      style = { color: NAMED_COLORS[colorIndex] };
+      style = { color: NAMED_COLORS[colorIndex], interact };
       i++;
     } else if (LEGACY_DECORATIONS[code]) {
       flush();

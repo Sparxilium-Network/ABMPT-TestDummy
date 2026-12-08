@@ -9,6 +9,7 @@
 - 訊息來源用 `message` 事件（涵蓋 chat/system/game_info），另外直接監聽 title／action bar 原始封包與 bot 事件；不同時監聽 `chat`，避免重複。
 - 工具以插件測試為主：建立／列出／移除機器人、狀態、聊天／指令、訊息讀取與等待、背包、GUI 操作、重連／斷線。移動、挖掘、放置、手持物品使用尚未實作。
 - 顏色與格式（2026-12-09 使用者要求解決）：訊息與物品文字工具加上 `format`（`plain` 預設／`tagged`），`tagged` 輸出類似 MiniMessage 的標記，方便和插件設定檔比對。漸層不還原成 `<gradient>`；文字中的 `<` 寫成 `\<`；物品名稱與 lore 套用客戶端預設樣式（自訂名稱斜體、lore 暗紫色斜體），反映玩家實際看到的樣子。點擊／懸停事件不在 tagged 裡，仍用 `includeJson`。轉換在 `src/format.ts`，是純函式。
+- 聊天按鈕（2026-12-09 使用者決定範圍）：`click-chat` 支援 `run_command`（含 Paper callback）、`custom`、`suggest_command`、Shift 點擊 `insertion`，`open_url`／`copy_to_clipboard` 只回報；`open_file`、`change_page`、`show_dialog` 不做（使用者指示）。有按鈕的訊息在讀取類工具中預設列出 `button [n]` 行。`custom_click_action` 封包手動組成：payload 是加長度前綴的 optional 網路 NBT（沒有時為 TAG_End），minecraft-data 的定義（option + NBT）會被伺服器拒絕。
 - GUI 點擊只支援左鍵、右鍵與 Shift；中鍵、數字鍵換快捷欄、雙擊收集、拖曳、丟棄尚未實作。
 - 只支援離線模式（`auth: 'offline'`），不接受密碼或 Microsoft 帳號，避免處理 secret。
 - setup 印出與文件中的 MCP 伺服器名稱預設為 `ABMPT-TestDummy`（使用者指示）。

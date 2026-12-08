@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { createRequire } from 'node:module';
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
@@ -6,7 +7,12 @@ import type { Bot } from 'mineflayer';
 import type { BotEntry, BotRegistry } from './bot-registry.js';
 import { MESSAGE_TYPES, formatEntry, type LogEntry } from './message-log.js';
 import { languageOf, toPlainText, toTagged } from './text.js';
+import { describeButton, findButtons, type Button } from './click.js';
 import { ITEM_NAME_STYLE, LORE_STYLE, OUTPUT_FORMATS, toTaggedText, type Language, type OutputFormat } from './format.js';
+
+const nbtLib = createRequire(import.meta.url)('prismarine-nbt') as {
+  protos: { big: { createPacketBuffer(type: string, value: unknown): Buffer } };
+};
 
 const typesSchema = z
   .array(z.enum(MESSAGE_TYPES))
@@ -63,10 +69,66 @@ function textOptions(bot: Bot | null | undefined, format: OutputFormat | undefin
   return format === 'tagged' ? { format, lang: languageOf(bot) } : PLAIN;
 }
 
-/** The entry line, with tagged text rendered from the stored component when asked for. */
+/** The entry line, with tagged text rendered from the stored component when asked for, and one line per button. */
 function entryLine(e: LogEntry, opts: TextOptions): string {
-  if (opts.format !== 'tagged') return formatEntry(e);
-  return formatEntry(e, e.json !== undefined ? toTaggedText(e.json, opts.lang) : e.text.replace(/</g, '\\<'));
+  const line = opts.format !== 'tagged'
+    ? formatEntry(e)
+    : formatEntry(e, e.json !== undefined ? toTaggedText(e.json, opts.lang) : e.text.replace(/</g, '\\<'));
+  if (e.json === undefined) return line;
+  const buttons = findButtons(e.json, opts.lang);
+  return buttons.length === 0
+    ? line
+    : `${line}\n${buttons.map((b) => `    button ${describeButton(b, opts.lang, opts.format)}`).join('\n')}`;
+}
+
+function varint(n: number): Buffer {
+  const bytes: number[] = [];
+  do {
+    let b = n & 0x7f;
+    n >>>= 7;
+    if (n !== 0) b |= 0x80;
+    bytes.push(b);
+  } while (n !== 0);
+  return Buffer.from(bytes);
+}
+
+/**
+ * Sends serverbound custom_click_action (1.21.6+). Written by hand: the payload is a
+ * length-prefixed optional network NBT tag (TAG_End when absent), which the protocol
+ * definition in minecraft-data describes as option + NBT, and the server rejects that.
+ */
+function sendCustomClick(bot: Bot, id: string, payload: unknown): void {
+  const protocol = (bot.registry as unknown as {
+    protocol?: { play?: { toServer?: { types?: { packet?: unknown } } } };
+  }).protocol;
+  const packet = protocol?.play?.toServer?.types?.packet as
+    | [string, [{ type: [string, { mappings: Record<string, string> }] }]]
+    | undefined;
+  const mappings = packet?.[1]?.[0]?.type?.[1]?.mappings ?? {};
+  const hex = Object.entries(mappings).find(([, name]) => name === 'custom_click_action')?.[0];
+  if (hex === undefined) throw new Error(`Custom click actions need Minecraft 1.21.6 or later (bot version ${bot.version}).`);
+  const nbt = payload === undefined
+    ? Buffer.from([0]) // TAG_End: no payload
+    : (nbtLib.protos.big.createPacketBuffer('anonymousNbt', toNbt(payload)) as Buffer);
+  const idBytes = Buffer.from(id, 'utf8');
+  bot._client.writeRaw(Buffer.concat([varint(Number(hex)), varint(idBytes.length), idBytes, varint(nbt.length), nbt]));
+}
+
+/** NBT tag for a custom click payload (as converted to JSON from the server's NBT). */
+function toNbt(v: unknown): { type: string; value: unknown } {
+  if (typeof v === 'string') return { type: 'string', value: v };
+  if (typeof v === 'boolean') return { type: 'byte', value: v ? 1 : 0 };
+  if (typeof v === 'number') return Number.isInteger(v) ? { type: 'int', value: v } : { type: 'double', value: v };
+  if (Array.isArray(v)) {
+    const items = v.map(toNbt);
+    return { type: 'list', value: { type: items[0]?.type ?? 'end', value: items.map((i) => i.value) } };
+  }
+  if (typeof v === 'object' && v !== null) {
+    const value: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) value[k] = toNbt(x);
+    return { type: 'compound', value };
+  }
+  return { type: 'string', value: String(v) };
 }
 
 function formatEntries(entries: LogEntry[], includeJson: boolean, opts: TextOptions = PLAIN): string {
@@ -278,6 +340,102 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
         const entry = await log.waitFor({ sinceId: sinceId ?? log.lastId, types, pattern }, timeout);
         if (!entry) return fail(new Error(`No message matched /${pattern.source}/ within ${timeout} ms.`));
         return ok(entryLine(entry, textOptions(manager.current, format)));
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    'click-chat',
+    {
+      description:
+        'Click a button in a received chat message, as a player would: run_command runs the command, custom sends ' +
+        'the custom click action to the server, suggest_command / shift-click insertion only fill the chat box ' +
+        '(sent only with send: true), open_url and copy_to_clipboard are only reported. Messages with buttons are ' +
+        'listed by read-chat / run-command with lines like `button [1] "Accept" run_command /trade accept`. ' +
+        'Without button and index, lists the buttons of the message. Returns the messages received afterwards.',
+      inputSchema: {
+        bot: botSchema,
+        messageId: z.number().int().min(1).describe('Message id (#n) from read-chat, run-command or wait-for-message.'),
+        button: z.string().min(1).max(200).optional().describe('Part of the button text (case-insensitive).'),
+        index: z.number().int().min(1).optional().describe('Button number [n] in the message; picks among several matches.'),
+        shift: z.boolean().optional().describe('Shift-click: use the insertion text instead of the click action. Default false.'),
+        send: z.boolean().optional().describe('For suggest_command and insertion: also send the text. Default false.'),
+        append: z.string().max(256).optional().describe('Text appended to a suggested command or insertion before sending.'),
+        settleMs: z.number().int().min(0).max(10_000).optional().describe('How long to collect messages afterwards. Default 1000.'),
+        format: formatSchema,
+      },
+    },
+    async ({ bot: botName, messageId, button, index, shift, send, append, settleMs, format }) => {
+      try {
+        const { manager, log } = registry.get(botName);
+        const entry = log.get(messageId);
+        if (!entry) throw new Error(`Message #${messageId} is not in the log (wrong id, or already trimmed).`);
+        const opts = textOptions(manager.current, format);
+        const lang = languageOf(manager.current);
+        const buttons = entry.json !== undefined ? findButtons(entry.json, lang) : [];
+        const list = (bs: Button[]) => bs.map((b) => describeButton(b, opts.lang, opts.format)).join('\n');
+        if (buttons.length === 0) throw new Error(`Message #${messageId} has no buttons.`);
+        if (button === undefined && index === undefined) return ok(`Buttons of #${messageId}:\n${list(buttons)}`);
+
+        let target: Button | undefined;
+        if (index !== undefined) {
+          target = buttons[index - 1];
+          if (!target) throw new Error(`Message #${messageId} has no button [${index}]. Buttons:\n${list(buttons)}`);
+          if (button !== undefined && !target.text.toLowerCase().includes(button.toLowerCase())) {
+            throw new Error(`Button [${index}] does not contain "${button}". Buttons:\n${list(buttons)}`);
+          }
+        } else {
+          const found = buttons.filter((b) => b.text.toLowerCase().includes(button!.toLowerCase()));
+          if (found.length === 0) throw new Error(`No button of #${messageId} contains "${button}". Buttons:\n${list(buttons)}`);
+          if (found.length > 1) throw new Error(`Several buttons contain "${button}"; pass index. Matches:\n${list(found)}`);
+          target = found[0];
+        }
+
+        const bot = await manager.waitOnline();
+        const cursor = log.lastId;
+        let did: string;
+        const sendText = (text: string, what: string): string => {
+          if (!send) return `${what} would put ${JSON.stringify(text)} into the chat box (not sent; pass send: true to send it).`;
+          const full = text + (append ?? '');
+          if (full.length > 256) throw new Error('The text to send is longer than 256 characters.');
+          bot.chat(full);
+          return `${what}: sent ${JSON.stringify(full)}.`;
+        };
+        if (shift) {
+          if (target.insertion === undefined) throw new Error(`Button [${target.index}] has no insertion text.`);
+          did = sendText(target.insertion, 'Shift-click');
+        } else {
+          switch (target.action) {
+            case 'run_command': {
+              const command = (target.value ?? '').replace(/^\//, '');
+              bot.chat(`/${command}`);
+              did = `Ran /${command}.`;
+              break;
+            }
+            case 'suggest_command':
+              did = sendText(target.value ?? '', 'suggest_command');
+              break;
+            case 'custom': {
+              if (!target.value) throw new Error('The custom click action has no id.');
+              sendCustomClick(bot, target.value, target.payload);
+              did = `Sent custom click action ${target.value}${target.payload === undefined ? '' : ` with payload ${JSON.stringify(target.payload)}`}.`;
+              break;
+            }
+            case 'open_url':
+            case 'copy_to_clipboard':
+              return ok(`Button [${target.index}] is ${target.action} ${JSON.stringify(target.value ?? '')}; it only acts on the client, nothing was sent.`);
+            case undefined:
+              throw new Error(`Button [${target.index}] has no click action${target.insertion !== undefined ? ' (it has an insertion: use shift: true)' : ''}.`);
+            default:
+              throw new Error(`Click action "${target.action}" is not supported.`);
+          }
+        }
+
+        await sleep(settleMs ?? 1000);
+        const { entries } = log.query({ sinceId: cursor, limit: 100 });
+        return ok(`Clicked [${target.index}] "${target.text.trim()}". ${did} cursor=${cursor}\n${formatEntries(entries, false, opts)}`);
       } catch (e) {
         return fail(e);
       }
