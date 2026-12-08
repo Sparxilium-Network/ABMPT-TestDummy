@@ -2,6 +2,7 @@
 import { createRequire } from 'node:module';
 import type { Bot } from 'mineflayer';
 import { toTaggedText, type Language, type Style } from './format.js';
+import { PAYLOAD_NBT } from './payload.js';
 
 const require = createRequire(import.meta.url);
 // prismarine-chat is CommonJS and exports a factory bound to a registry.
@@ -17,6 +18,31 @@ const LEGACY_CODES = /§[0-9a-fk-orx]/gi;
 
 export function stripLegacy(s: string): string {
   return s.replace(LEGACY_CODES, '');
+}
+
+
+/**
+ * The JSON form of NBT loses tag types (int arrays become hex strings, bytes and
+ * floats become plain numbers), but a custom click must send its payload back
+ * exactly, e.g. Paper's click callback id is an int array. Walks the raw tag next to
+ * the converted JSON and keeps each click event's raw payload.
+ */
+function attachPayloads(tag: { type: string; value: unknown }, json: unknown, depth = 0): void {
+  if (depth > 64 || json === null || typeof json !== 'object') return;
+  if (tag.type === 'compound') {
+    const map = tag.value as Record<string, { type: string; value: unknown }>;
+    for (const [key, child] of Object.entries(map)) {
+      const j = (json as Record<string, unknown>)[key];
+      if ((key === 'click_event' || key === 'clickEvent') && child.type === 'compound' && j && typeof j === 'object') {
+        const payload = (child.value as Record<string, unknown>).payload;
+        if (payload) Object.defineProperty(j, PAYLOAD_NBT, { value: payload, enumerable: false });
+      }
+      attachPayloads(child, j, depth + 1);
+    }
+  } else if (tag.type === 'list' && Array.isArray(json)) {
+    const inner = tag.value as { type: string; value: unknown[] };
+    inner.value.forEach((v, i) => attachPayloads({ type: inner.type, value: v }, json[i], depth + 1));
+  }
 }
 
 function isNbtTag(value: unknown): value is { type: string; value: unknown } {
@@ -45,7 +71,10 @@ export function toComponentJson(value: unknown): unknown {
   if (isNbtTag(value)) {
     try {
       const json = processNbtMessage(value);
-      return json ? JSON.parse(json) : undefined;
+      if (!json) return undefined;
+      const parsed: unknown = JSON.parse(json);
+      attachPayloads(value, parsed);
+      return parsed;
     } catch {
       return undefined;
     }

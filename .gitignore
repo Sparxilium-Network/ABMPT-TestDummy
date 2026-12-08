@@ -16,3 +16,6 @@ deploy/secrets/
 
 # setup 寫入的對外埠號
 deploy/.env
+
+# 測試插件的建置輸出
+test-plugin/*/target/

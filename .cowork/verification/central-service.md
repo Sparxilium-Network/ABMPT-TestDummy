@@ -4,7 +4,7 @@
 
 ## 單元測試
 
-36 項全數通過（含 format 11 項、按鈕 7 項）（message-log、bot-registry、config、http-server），也在 Docker 建置時執行。
+37 項全數通過（含 format 11 項、按鈕 8 項）（message-log、bot-registry、config、http-server），也在 Docker 建置時執行。
 
 ## HTTP 與多機器人
 
@@ -24,7 +24,7 @@
 | 閒置回收（設成 2 分鐘） | 持續操作的機器人保留；不動的約 3 分鐘後被移除並離線 |
 | `docker compose restart` | 1 秒內 SIGTERM 正常結束，重啟後健康檢查通過 |
 | `format: "tagged"`（2026-12-09，ABMPT 的 BetterGUI 測試實例 Folia 26.2） | tellraw 的具名色、十六進位色、粗體、未解析的 `<red>` 顯示為 `\<red>`；成就訊息（translate）正確填入參數並帶 `<green>`；action bar 的底線；`give` 物品的自訂名稱與 lore（含 `italic:false` 與未設定時的暗紫色斜體）；BetterGUI 選單標題與物品，包括 `&` 色碼、`&#rrggbb`、所有格式碼，結果與 `menu/example.yml` 一致 |
-| `click-chat`（2026-12-09，同一個測試實例） | tellraw 帶 6 種按鈕：全部列出（含懸停文字、show_item、payload）；`run_command` 送出 `/say` 並收到結果；`suggest_command` 預設不送、`send`+`append` 送出 `/msg Bob hello`；`copy_to_clipboard` 只回報；只有 insertion 時提示用 `shift`；多個符合時要求 `index`；不存在的訊息編號回錯誤。`custom`：照 minecraft-data 定義送出時伺服器解碼失敗並踢人，改為手動組封包後無 payload、字串、compound 三種都不再被踢（沒有插件接收，payload 內容未驗證）。玩家聊天（`/say`）中的玩家名稱也列出按鈕（suggest_command、insertion、show_entity）。 |
+| `click-chat`（2026-12-09，同一個測試實例） | tellraw 帶 6 種按鈕：全部列出（含懸停文字、show_item、payload）；`run_command` 送出 `/say` 並收到結果；`suggest_command` 預設不送、`send`+`append` 送出 `/msg Bob hello`；`copy_to_clipboard` 只回報；只有 insertion 時提示用 `shift`；多個符合時要求 `index`；不存在的訊息編號回錯誤。`custom`：照 minecraft-data 定義送出時伺服器解碼失敗並踢人，改為手動組封包後無 payload、字串、compound 三種都不再被踢。之後用自製測試插件 ClickProbe 驗證：無 payload、字串 `"hello"`、整數 `7`、compound `{choice:2,list:[1,2,3],name:"x",ratio:1.5d}` 在插件端都原樣收到（型別正確）；Paper `ClickEvent.callback` 實際上是 custom `paper:click_callback`，payload 的 id 是 int array，最初被轉成 hex 字串送回而沒有反應，改為送回原始 NBT 後回呼執行成功，第二次點擊依 Paper 預設（只能用一次）沒有反應。玩家聊天（`/say`）中的玩家名稱也列出按鈕（suggest_command、insertion、show_entity）。 |
 | Claude Code 的 MCP（`.mcp.json` HTTP + `${ABMPT_TESTDUMMY_TOKEN}`） | bot-create、run-command、bot-status、read-chat、bot-remove 都正常 |
 
 ## 部署

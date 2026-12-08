@@ -1,0 +1,12 @@
+name: ClickProbe
+version: ${project.version}
+main: io.sparxilium.clickprobe.ClickProbe
+api-version: '26.2'
+folia-supported: true
+description: Test plugin for ABMPT-TestDummy click-chat
+commands:
+  clickprobe:
+    description: Sends test buttons (callback and custom click actions)
+permissions:
+  clickprobe.use:
+    default: true

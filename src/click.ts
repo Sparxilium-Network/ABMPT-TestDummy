@@ -4,6 +4,7 @@
  * event, a hover event or an insertion, inherited from parent components the way
  * the client applies them.
  */
+import { PAYLOAD_NBT } from './payload.js';
 import { collectRuns, toPlainComponentText, toTaggedText, type Interact, type Language, type OutputFormat } from './format.js';
 
 export interface Button {
@@ -15,8 +16,10 @@ export interface Button {
   action?: string;
   /** Command, URL, text to copy, or custom id. */
   value?: string;
-  /** Payload of a custom click action, as sent by the server. */
+  /** Payload of a custom click action, as JSON (for display). */
   payload?: unknown;
+  /** The payload's original NBT tag, when the message arrived as NBT; sent back as is. */
+  payloadNbt?: unknown;
   /** Text inserted into the chat box on shift-click. */
   insertion?: string;
   /** Raw hover event. */
@@ -27,10 +30,11 @@ function str(v: unknown): string | undefined {
   return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : undefined;
 }
 
-function parseClick(click: Record<string, unknown>): Pick<Button, 'action' | 'value' | 'payload'> {
+function parseClick(click: Record<string, unknown>): Pick<Button, 'action' | 'value' | 'payload' | 'payloadNbt'> {
   const action = str(click.action) ?? 'unknown';
   if (action === 'custom') {
-    return { action, value: str(click.id) ?? str(click.value), payload: click.payload };
+    const raw = (click as Record<string, unknown>)[PAYLOAD_NBT];
+    return { action, value: str(click.id) ?? str(click.value), payload: click.payload, ...(raw ? { payloadNbt: raw } : {}) };
   }
   // 1.21.5+: command / url / value / page; older: value.
   return { action, value: str(click.command) ?? str(click.url) ?? str(click.value) ?? str(click.page) };

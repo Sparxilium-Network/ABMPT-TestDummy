@@ -97,7 +97,7 @@ function varint(n: number): Buffer {
  * length-prefixed optional network NBT tag (TAG_End when absent), which the protocol
  * definition in minecraft-data describes as option + NBT, and the server rejects that.
  */
-function sendCustomClick(bot: Bot, id: string, payload: unknown): void {
+function sendCustomClick(bot: Bot, id: string, payload: unknown, payloadNbt?: unknown): void {
   const protocol = (bot.registry as unknown as {
     protocol?: { play?: { toServer?: { types?: { packet?: unknown } } } };
   }).protocol;
@@ -109,12 +109,12 @@ function sendCustomClick(bot: Bot, id: string, payload: unknown): void {
   if (hex === undefined) throw new Error(`Custom click actions need Minecraft 1.21.6 or later (bot version ${bot.version}).`);
   const nbt = payload === undefined
     ? Buffer.from([0]) // TAG_End: no payload
-    : (nbtLib.protos.big.createPacketBuffer('anonymousNbt', toNbt(payload)) as Buffer);
+    : (nbtLib.protos.big.createPacketBuffer('anonymousNbt', payloadNbt ?? toNbt(payload)) as Buffer);
   const idBytes = Buffer.from(id, 'utf8');
   bot._client.writeRaw(Buffer.concat([varint(Number(hex)), varint(idBytes.length), idBytes, varint(nbt.length), nbt]));
 }
 
-/** NBT tag for a custom click payload (as converted to JSON from the server's NBT). */
+/** NBT tag rebuilt from a JSON payload; used only when the original tag was not kept (JSON components). */
 function toNbt(v: unknown): { type: string; value: unknown } {
   if (typeof v === 'string') return { type: 'string', value: v };
   if (typeof v === 'boolean') return { type: 'byte', value: v ? 1 : 0 };
@@ -419,7 +419,7 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
               break;
             case 'custom': {
               if (!target.value) throw new Error('The custom click action has no id.');
-              sendCustomClick(bot, target.value, target.payload);
+              sendCustomClick(bot, target.value, target.payload, target.payloadNbt);
               did = `Sent custom click action ${target.value}${target.payload === undefined ? '' : ` with payload ${JSON.stringify(target.payload)}`}.`;
               break;
             }

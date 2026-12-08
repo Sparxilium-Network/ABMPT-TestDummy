@@ -90,3 +90,28 @@ test('hover show_item and show_entity summaries', () => {
   assert.equal(describeHover({ action: 'show_entity', id: 'minecraft:pig', name: { text: 'Bacon' } }), 'entity minecraft:pig "Bacon"');
   assert.equal(describeHover({ action: 'show_entity', contents: { type: 'minecraft:cow', id: 'uuid' } }), 'entity minecraft:cow');
 });
+
+test('NBT components keep the raw custom payload (int arrays survive), hidden from JSON output', async () => {
+  const { toComponentJson } = await import('../text.js');
+  const payload = { type: 'compound', value: { id: { type: 'intArray', value: [1, 2, 3, 4] } } };
+  const tag = {
+    type: 'compound',
+    value: {
+      text: { type: 'string', value: 'Callback' },
+      click_event: {
+        type: 'compound',
+        value: {
+          action: { type: 'string', value: 'custom' },
+          id: { type: 'string', value: 'paper:click_callback' },
+          payload,
+        },
+      },
+    },
+  };
+  const json = toComponentJson(tag);
+  const [b] = findButtons(json);
+  assert.equal(b.value, 'paper:click_callback');
+  assert.deepEqual(b.payload, { id: '00000001000000020000000300000004' });
+  assert.deepEqual(b.payloadNbt, payload);
+  assert.ok(!JSON.stringify(json).includes('payloadNbt'));
+});

@@ -1,6 +1,6 @@
 # MCP 工具一覽
 
-> 最後修改：2026-12-09 ｜ 基於 commit：`4ee2af6`
+> 最後修改：2026-12-09 ｜ 基於 commit：`f57db70`
 
 共 15 個工具：3 個管理機器人，其餘 12 個操作某一個機器人。AI 連線時會自動取得每個工具的描述與參數格式，以及整體的使用說明；本文件是給人看的整理。用戶端的連線設定見 [CLIENT-SETUP.md](CLIENT-SETUP.md)。
 
@@ -112,8 +112,8 @@ tagged:  <gold>[Shop] </gold><green>Bought! </green>Balance <yellow><bold>100</b
 
 | 動作 | 處理 |
 |---|---|
-| `run_command` | 送出該指令。Paper 的 `ClickEvent.callback` 也是透過這個動作或 `custom` 觸發，同樣可以點。 |
-| `custom`（1.21.6 以後） | 送出 `custom_click_action` 封包（id 與 payload），插件以 `PlayerCustomClickEvent` 接收。payload 由伺服器送來的 NBT 轉成 JSON 再轉回 NBT，數值型別可能不同（整數一律送 int、小數送 double）。 |
+| `run_command` | 送出該指令。 |
+| `custom`（1.21.6 以後） | 送出 `custom_click_action` 封包（id 與 payload），插件以 `PlayerCustomClickEvent` 接收。payload 照伺服器送來的 NBT 原樣送回，型別不變。Paper 的 `ClickEvent.callback` 也是這個動作（id `paper:click_callback`），點擊後會執行插件的回呼；預設只能用一次，再點不會有反應，和真人玩家一樣。 |
 | `suggest_command` | 遊戲裡只會填進聊天欄。預設只回傳文字；`send: true` 時送出，`append` 會接在後面（例如補上參數）。 |
 | Shift 點擊（`insertion`） | `shift: true`。和 `suggest_command` 一樣，預設只回傳文字，`send: true` 才送出。 |
 | `open_url`、`copy_to_clipboard` | 只在玩家端作用，回傳網址或文字，不送出任何東西。 |
