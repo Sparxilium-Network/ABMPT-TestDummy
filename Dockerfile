@@ -32,8 +32,8 @@ COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY licenses ./licenses
 # 專用的非 root 使用者；deploy/setup.sh 把 secrets/ 的擁有者設成這個 uid
 RUN addgroup -S -g 10001 testdummy && adduser -S -D -H -u 10001 -G testdummy testdummy
-EXPOSE 3308
+EXPOSE 3400
 USER 10001:10001
 ENTRYPOINT ["node", "dist/main.js"]
-CMD ["--listen", "0.0.0.0:3308", "--config", "/config/config.conf", "--token-file", "/run/secrets/token"]
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s   CMD ["node", "-e", "fetch('http://127.0.0.1:3308/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+CMD ["--listen", "0.0.0.0:3400", "--config", "/config/config.conf", "--token-file", "/run/secrets/token"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s   CMD ["node", "-e", "fetch('http://127.0.0.1:3400/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]

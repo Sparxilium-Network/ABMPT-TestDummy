@@ -19,6 +19,6 @@
 - body 上限 1 MB；超過時丟棄剩餘內容並回 413，超過 16 MB 直接斷線。
 - token 比對用 sha256 + timingSafeEqual，token 不寫 log。`/health` 不需要 token。
 - 設定：`--config` 讀 `key=value` 設定檔（未知設定直接報錯；`config.version` 比程式新時拒絕啟動），命令列參數優先；token 取自 `--token-file`（沒有時取環境變數 `ABMPT_TESTDUMMY_TOKEN`，本機開發用），至少 16 字元。
-- `--listen` 預設 `127.0.0.1:3308`；映像檔預設參數為 `0.0.0.0:3308`，對外綁定由 docker-compose.yml 的 `ports` 控制。
+- `--listen` 預設 `127.0.0.1:3400`（2026-12-08 使用者指示由 3308 改為 3400）；映像檔預設參數為 `0.0.0.0:3400`，對外綁定由 docker-compose.yml 的 `ports` 控制。
 - AGPL §13：MCP `instructions` 附原始碼網址（見 `licensing.md`）。
 - 部署方式見 `deploy.md`。

@@ -144,7 +144,7 @@ ok "secrets/ is owned by uid $SERVICE_UID"
 
 # ---- start ---------------------------------------------------------------------------
 health() {
-  docker compose exec -T "$SERVICE" node -e "fetch('http://127.0.0.1:3308/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" >/dev/null 2>&1
+  docker compose exec -T "$SERVICE" node -e "fetch('http://127.0.0.1:3400/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" >/dev/null 2>&1
 }
 
 echo
@@ -196,7 +196,7 @@ cat <<EOF
 
       "ABMPT-TestDummy": {
         "type": "http",
-        "url": "http://${server:-<this host's address>}:3308/mcp",
+        "url": "http://${server:-<this host's address>}:3400/mcp",
         "headers": { "Authorization": "Bearer \${ABMPT_TESTDUMMY_TOKEN}" }
       }
 EOF

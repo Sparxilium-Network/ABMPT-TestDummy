@@ -1,6 +1,6 @@
 # 開發說明
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`17facd1`
+> 最後修改：2026-12-08 ｜ 基於 commit：`280b9d1`
 
 相關文件：[設定 AI 用戶端](CLIENT-SETUP.md)、[MCP 工具一覽](MCP-TOOLS.md)。新增或修改工具時，要同步更新 MCP-TOOLS.md。
 
@@ -49,7 +49,7 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 | `src/main.ts` | 進入點：解析參數、建立 `BotRegistry`、啟動 HTTP 服務、處理關閉（SIGTERM）；MCP `instructions`（含原始碼位置） |
 | `src/bot-registry.ts` | 多個機器人的建立、依名稱查找、移除、數量上限、閒置回收 |
 | `src/http-server.ts` | HTTP 服務：`/mcp`（token 驗證、無 session）、`/health` |
-| `src/config.ts` | 參數解析與驗證（`node:util` 的 `parseArgs`）。`--config` 讀 `key=value` 設定檔（未知的設定直接報錯；`config.version` 比 `CONFIG_VERSION` 新時拒絕啟動），命令列參數優先；token 取自 `--token-file`，沒有時取自環境變數 `ABMPT_TESTDUMMY_TOKEN`（本機開發用）。參數：`--listen`（預設 `127.0.0.1:3308`）、`--max-bots`、`--idle-timeout`（分鐘）、`--max-messages`、`--reconnect-delay`、`--log-level`；部署時由映像檔的預設 `CMD` 指定 `--config`、`--token-file` |
+| `src/config.ts` | 參數解析與驗證（`node:util` 的 `parseArgs`）。`--config` 讀 `key=value` 設定檔（未知的設定直接報錯；`config.version` 比 `CONFIG_VERSION` 新時拒絕啟動），命令列參數優先；token 取自 `--token-file`，沒有時取自環境變數 `ABMPT_TESTDUMMY_TOKEN`（本機開發用）。參數：`--listen`（預設 `127.0.0.1:3400`）、`--max-bots`、`--idle-timeout`（分鐘）、`--max-messages`、`--reconnect-delay`、`--log-level`；部署時由映像檔的預設 `CMD` 指定 `--config`、`--token-file` |
 | `src/logger.ts` | 只寫 stderr 的 logger |
 | `src/bot-manager.ts` | 單一機器人的 mineflayer 連線生命週期（連線、自動重連、手動斷線與重連），並把收到的訊息與事件寫進 `MessageLog` |
 | `src/message-log.ts` | 有容量上限的訊息紀錄：id 游標查詢、`waitFor` |
@@ -95,7 +95,7 @@ Docker 映像檔的注意事項：
 
 - 執行階段用 `npm ci --omit=dev --ignore-scripts` 安裝，`dist/test/` 不放進去。
 - 映像檔會連同 `node_modules` 一起散布，所以 `LICENSE`、`THIRD_PARTY_NOTICES.md`、`licenses/` 都要複製進去（見下方「授權」）。
-- 以專用的 uid 10001 執行，不要改回 root；`deploy/setup.sh` 依這個 uid 設定 `secrets/` 的擁有者。預設 `CMD` 就是部署用的參數（`--listen 0.0.0.0:3308 --config /config/config.conf --token-file /run/secrets/token`），映像檔也帶 `HEALTHCHECK`。`main.ts` 會處理 SIGTERM，`docker stop` 不需要等逾時。
+- 以專用的 uid 10001 執行，不要改回 root；`deploy/setup.sh` 依這個 uid 設定 `secrets/` 的擁有者。預設 `CMD` 就是部署用的參數（`--listen 0.0.0.0:3400 --config /config/config.conf --token-file /run/secrets/token`），映像檔也帶 `HEALTHCHECK`。`main.ts` 會處理 SIGTERM，`docker stop` 不需要等逾時。
 
 ## 授權
 

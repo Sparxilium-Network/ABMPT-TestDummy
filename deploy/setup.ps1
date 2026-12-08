@@ -52,7 +52,7 @@ function Invoke-Quiet([string[]]$Arguments) {
 
 function Test-Health {
     # 不放雙引號：Windows PowerShell 5.1 傳給原生程式時會吃掉雙引號
-    return Invoke-Quiet @('compose', 'exec', '-T', $Service, 'node', '-e', 'fetch(`http://127.0.0.1:3308/health`).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))')
+    return Invoke-Quiet @('compose', 'exec', '-T', $Service, 'node', '-e', 'fetch(`http://127.0.0.1:3400/health`).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))')
 }
 
 # 容器狀態：running、restarting、exited 等
@@ -206,6 +206,6 @@ Write-Host '    再把下面的設定加進 .mcp.json 的 mcpServers（其他用
 Write-Host ''
 Write-Host '      "ABMPT-TestDummy": {'
 Write-Host '        "type": "http",'
-Write-Host '        "url": "http://<這台主機的位址>:3308/mcp",'
+Write-Host '        "url": "http://<這台主機的位址>:3400/mcp",'
 Write-Host '        "headers": { "Authorization": "Bearer ${ABMPT_TESTDUMMY_TOKEN}" }'
 Write-Host '      }'

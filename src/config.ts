@@ -43,7 +43,7 @@ export function parseConfig(argv: string[], sources: Sources = {}): AppConfig {
     options: {
       config: { type: 'string' },
       'token-file': { type: 'string' },
-      listen: { type: 'string', default: '127.0.0.1:3308' },
+      listen: { type: 'string', default: '127.0.0.1:3400' },
       'idle-timeout': { type: 'string' },
       'max-bots': { type: 'string' },
       'max-messages': { type: 'string' },

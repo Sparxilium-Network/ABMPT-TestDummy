@@ -21,9 +21,9 @@ test('token from ABMPT_TESTDUMMY_TOKEN or a token file, at least 16 characters',
   assert.throws(() => parseConfig(['--token-file', '/missing'], { env, readFile: files({}) }), /Cannot read token file/);
 });
 
-test('defaults: localhost:3308, 30 min idle, 10 bots', () => {
+test('defaults: localhost:3400, 30 min idle, 10 bots', () => {
   const c = parseConfig([], { env });
-  assert.deepEqual(c.listen, { host: '127.0.0.1', port: 3308 });
+  assert.deepEqual(c.listen, { host: '127.0.0.1', port: 3400 });
   assert.equal(c.idleTimeoutMs, 30 * 60_000);
   assert.equal(c.maxBots, 10);
   assert.equal(c.logLevel, 'info');
@@ -46,8 +46,8 @@ test('config file rejects unknown keys, bad lines and newer versions', () => {
 
 test('--listen and numeric settings are validated', () => {
   assert.deepEqual(parseConfig(['--listen', '0.0.0.0:4000'], { env }).listen, { host: '0.0.0.0', port: 4000 });
-  assert.equal(parseConfig(['--listen', '[::]:3308'], { env }).listen.host, '::');
-  assert.throws(() => parseConfig(['--listen', '3308'], { env }), /--listen/);
+  assert.equal(parseConfig(['--listen', '[::]:3400'], { env }).listen.host, '::');
+  assert.throws(() => parseConfig(['--listen', '3400'], { env }), /--listen/);
   assert.throws(() => parseConfig(['--idle-timeout', '-1'], { env }), /idle-timeout/);
   assert.throws(() => parseConfig(['--max-bots', '0'], { env }), /max-bots/);
   assert.throws(() => parseConfig(['--host', 'mc.test'], { env }));

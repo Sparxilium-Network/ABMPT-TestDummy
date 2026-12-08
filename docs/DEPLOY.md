@@ -1,6 +1,6 @@
 # 部署與維運
 
-> 最後修改：2026-11-27 ｜ 基於 commit：`17facd1`
+> 最後修改：2026-12-08 ｜ 基於 commit：`280b9d1`
 
 相關文件：[設定 AI 用戶端](CLIENT-SETUP.md)、[MCP 工具一覽](MCP-TOOLS.md)、[開發說明](PROJECT-DEV.md)。
 
@@ -66,7 +66,7 @@ sudo ./setup.sh               # Windows：.\setup.ps1
 
 改完後在 `deploy/` 執行 `docker compose up -d --force-recreate` 套用。
 
-埠號與綁定位址在 `docker-compose.yml` 的 `ports` 設定。預設是 `"3308:3308"`（所有介面），只給本機用時改成 `"127.0.0.1:3308:3308"`。
+埠號與綁定位址在 `docker-compose.yml` 的 `ports` 設定。預設是 `"3400:3400"`（所有介面），只給本機用時改成 `"127.0.0.1:3400:3400"`。
 
 ## 升級
 
