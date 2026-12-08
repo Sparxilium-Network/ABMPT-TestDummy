@@ -4,10 +4,9 @@
 
 ## 測試環境規則
 
-- 使用者指示：不要用 `essentialslite` 實例測試本專案，改用 ABMPT 上的專用實例 `testdummy`（Folia 26.2、`online-mode=false`）。用完要停止實例。
-- `testdummy` 的插件（皆為 Modrinth 上 Folia + 26.2 的 release 版，已比對 sha512）：ViaVersion 5.12.3、ViaBackwards 5.12.3、zMenu 1.1.2.1、BetterGUI 10.7、LuckPerms 5.5.71（H2）。
+- 使用者指示：不要用 `essentialslite` 實例測試本專案，改用 ABMPT 上的專用測試實例（`online-mode=false`，裝 ViaVersion／ViaBackwards），用完要停止實例。測試插件從 Modrinth 下載 release 版並比對 sha512，或用 `reference-only/` 裡使用者提供的插件。
+- HUD（計分板、boss bar）要用 Paper 實例測試，Folia 停用了這些功能。
 - 權限：不給機器人 op。需要權限時用 LuckPerms 只給必要的 node，而且要在機器人第一次上線後才設定（之前 LuckPerms 沒有該玩家的資料）。
-- 測試用選單：`plugins/BetterGUI/menu/main.yml`、`sub.yml`（主選單 slot 11 開二級選單、slot 15 回訊息；二級選單 slot 13 回訊息、18 `back-menu`、26 關閉；開啟／關閉都會 `tell`）。
 
 ## 訊息
 
@@ -23,7 +22,7 @@
 - BetterGUI：選單名稱要帶 `.yml`（`openmenu main.yml`），權限是 `bettergui.<檔名>.yml`；沒權限時只收到 `[BetterGUI] You don't have permission to do this`。
 - BetterGUI 二級選單：主選單 → slot 11 進子選單（視窗 id 換新、訊息依序 MAIN closed、SUB opened）→ slot 18 返回 → 再進子選單 → slot 26 關閉，全部正確，物品沒有進背包。
 - `click-window` 在視窗切換後回傳新視窗的內容，可以直接用來確認跳轉結果。
-- 機器人剛連線、還沒 spawn 時對它開選單會找不到玩家；要等 `spawned` 事件後再操作。
+- 機器人還沒 spawn 時伺服器找不到該玩家；`bot-create` 已等到 spawn 才回傳。
 
 ## 事件
 
@@ -48,7 +47,7 @@
 - `place-entity`：盔甲座。
 - `trade`：列出報價；兩種報價（單一材料、兩種材料）各交易多次，背包變化正確。
 - `fish`：釣到後漁獲常落在撿取範圍外，會回報地上的掉落物。
-- 機器人剛傳送時，區塊與實體還沒載入，需要等一下；`bot-create`、`reconnect` 已改為等附近區塊載入再回傳。
+- 機器人剛傳送時，區塊與實體還沒載入，需要等一下（`bot-create`、`reconnect` 會等附近區塊載入）。
 
 ## 互動工具（2026-12-09，Paper 26.2 + Via，Residence、NextEco、VaultUnlocked）
 
@@ -56,7 +55,6 @@
 - Residence（NextEco 經由 VaultUnlocked 扣款建立領地）：非成員挖掘回報「Not broken」、放置回報「Not placed」、開箱子沒有視窗，都帶出插件的 action bar 訊息；擁有者開箱子有視窗。領地預設擋下非成員傳送進入（`You don't have teleport access.`）。
 - `use-item` 按住 2 秒吃麵包：飢餓值 0 → 5。
 - 修正：`interact-block` 對空氣方塊直接回傳錯誤，不送出封包。
-
 
 ## 未驗證
 

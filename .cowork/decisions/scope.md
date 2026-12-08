@@ -7,7 +7,7 @@
 - 定位：大規模插件測試用，不適合一般使用者；README 推薦一般使用者改用 yuniko-software/minecraft-mcp-server（使用者指示）。
 - 不 fork yuniko-software/minecraft-mcp-server，改為自製精簡版。理由：原版 read-chat 只監聽 `chat` 事件，讀不到系統訊息；原版還依賴 pathfinder、crafting 等插件開發用不到的功能，升級 mineflayer 時容易壞。
 - 訊息來源用 `message` 事件（涵蓋 chat/system/game_info），另外直接監聽 title／action bar 原始封包與 bot 事件；不同時監聽 `chat`，避免重複。
-- 工具以插件測試為主：建立／列出／移除機器人、狀態、聊天／指令、訊息讀取與等待、背包、GUI 操作、重連／斷線。
+- 工具以插件測試為主，共 32 個（清單與用法見 docs/MCP-TOOLS.md）：機器人管理、狀態、聊天／指令／訊息、GUI、HUD、物品、方塊、實體、交易、釣魚、重連／斷線。工具依功能分檔：`tools.ts`（機器人、訊息、GUI）、`tools-hud.ts`、`tools-items.ts`、`tools-world.ts`、`tools-entities.ts`，共用的輔助函式在 `tool-kit.ts`。
 - 擴充互動工具（2026-12-09 使用者指定清單，分段實作）：`get-hud`、手持與使用物品、丟物品、轉頭、用戶端設定、方塊查詢／尋找／右鍵／挖掘／放置／放置實體、寫告示牌、實體列表／右鍵／攻擊、交易、釣魚；`bot-status` 加上經驗、氧氣、時間、天氣。**走路與尋路不做，改用 `tp`，並在使用文件中說明**（使用者指示）。不選擇改寫成 Rust（使用者詢問後決定繼續用 TypeScript），改為把工具依功能拆成多個檔案。
 - HUD 自己讀原始封包（`src/hud.ts`）：mineflayer 的計分板會丟掉 1.20.3 以後每行的顯示名稱與數字格式。互動照真人玩家的觸及距離（方塊 4.5、實體 3，創造模式 5）。`dig-block` 以伺服器的 `block_change` 判斷結果，因為 mineflayer 挖完會先把本地方塊設成空氣，被保護擋下時會誤報成功。`place-entity` 不用 mineflayer 的 `placeEntity`（只支援少數物品，1.21.2 以後的船名也對不上），改為對方塊使用手上物品並觀察新出現的實體。交易不用 `openVillager`（只接受村民），改為讀 `trade_list` 封包、送 `select_trade` 並點結果格，同時補上 mineflayer 點擊交易視窗需要的 `window.selectedTrade`。26.1 起實體互動只有一種封包，右鍵只送一次（舊版照原版送 interact_at 與 interact）。
 - Folia 停用計分板、隊伍與 boss bar 的指令與 Bukkit API，HUD 改在 Paper 26.2 實例上實測（使用者提供 Paper 核心）。保護插件測試用 Residence，經濟由使用者自己的 NextEco（需要 EssentialsI18N）加 VaultUnlocked 提供（使用者指示）。
@@ -17,5 +17,5 @@
 - GUI 點擊只支援左鍵、右鍵與 Shift；中鍵、數字鍵換快捷欄、雙擊收集、拖曳、丟棄尚未實作。
 - 只支援離線模式（`auth: 'offline'`），不接受密碼或 Microsoft 帳號，避免處理 secret。
 - setup 印出與文件中的 MCP 伺服器名稱預設為 `ABMPT-TestDummy`（使用者指示）。
-- 相依版本：mineflayer 4.39.0、@modelcontextprotocol/sdk 1.32.x、zod 4、TypeScript 7。CLI 解析用 `node:util` 的 `parseArgs`。
+- 相依版本：mineflayer 4.39.0、@modelcontextprotocol/sdk 1.32.x、zod 4、TypeScript 7。座標與物品型別直接用 `vec3`、`prismarine-item`（與 mineflayer 用的版本相同，列為直接相依以免依賴間接安裝）。CLI 解析用 `node:util` 的 `parseArgs`。
 - 連線失敗不寫入訊息紀錄（只寫 stderr），避免伺服器沒開時重連迴圈洗掉真正的訊息。

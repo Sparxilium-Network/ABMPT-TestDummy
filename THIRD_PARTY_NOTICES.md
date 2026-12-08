@@ -14,7 +14,7 @@ ABMPT-TestDummy 本身以 GNU Affero General Public License v3.0 或更新版本
 
 ## Mineflayer 與 PrismarineJS
 
-機器人的功能建立在 [PrismarineJS](https://github.com/PrismarineJS) 的 [mineflayer](https://github.com/PrismarineJS/mineflayer)、minecraft-protocol、prismarine-chat、prismarine-nbt、minecraft-data 等套件上，這些套件大多以 MIT 授權。本專案只透過 npm 使用它們，沒有複製或修改它們的原始碼。
+機器人的功能建立在 [PrismarineJS](https://github.com/PrismarineJS) 的 [mineflayer](https://github.com/PrismarineJS/mineflayer)、minecraft-protocol、prismarine-chat、prismarine-nbt、prismarine-item、minecraft-data、vec3 等套件上，這些套件大多以 MIT 授權。本專案只透過 npm 使用它們，沒有複製或修改它們的原始碼。
 
 `minecraft-data` 收錄了從 Minecraft 遊戲本身整理出來的協定與遊戲資料。套件本身以 MIT 授權，但遊戲資料的權利仍屬於 Mojang Studios。
 
@@ -22,7 +22,7 @@ ABMPT-TestDummy 本身以 GNU Affero General Public License v3.0 或更新版本
 
 | 套件 | 說明 |
 |---|---|
-| `vec3`（0.1.10、0.2.0，mineflayer 的相依套件） | package.json 只寫了 `BSD`，沒有標明是幾條款版本；npm 套件和上游 repository 也都沒有附授權全文。本專案把它列為已人工審查的例外。如果上游日後補上授權全文，或發現它不是與 AGPL 相容的版本，就需要重新評估。 |
+| `vec3`（0.1.10、0.2.0；0.1.10 是本專案的直接相依，兩個版本也都是 mineflayer 的相依套件） | package.json 只寫了 `BSD`，沒有標明是幾條款版本；npm 套件和上游 repository 也都沒有附授權全文。本專案把它列為已人工審查的例外。如果上游日後補上授權全文，或發現它不是與 AGPL 相容的版本，就需要重新評估。 |
 | `railroad-diagrams` 1.0.0 | package.json 寫的是 `CC0-1.0`，但上游 repository 目前附的是 MIT 授權檔。兩者都與 AGPL v3 相容。 |
 | Apache-2.0 套件（`@xboxreplay/xboxlive-auth`、`ecdsa-sig-formatter`、`rxjs`） | 都沒有附 NOTICE 檔。`@xboxreplay/xboxlive-auth` 只會用在 Microsoft 帳號登入，本專案固定使用離線模式，不會呼叫到它。 |
 

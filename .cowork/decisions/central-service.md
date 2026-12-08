@@ -14,7 +14,7 @@
 - `BotRegistry` 以名稱（不分大小寫）管理多個 `BotManager`，各自有 `MessageLog`。上限 `max-bots`（預設 10）。
 - 閒置回收：任何帶 `bot` 的工具呼叫都會更新 `lastUsed`；`bot-list` 不算。每 min(60 s, idle) 檢查一次，預設 30 分鐘。`reapIdle(now)` 可注入時間，供單元測試使用。
 - 機器人共用，所以操作類工具的 `bot` 參數一律必填，避免 AI 誤操作別人的機器人。
-- `bot-create` 等 spawn 才回傳；失敗或逾時就移除，不留下背景重試的機器人。說明文字提醒同名離線帳號會互踢。
+- `bot-create` 等 spawn 與附近區塊載入（最多 5 秒）才回傳；失敗或逾時就移除，不留下背景重試的機器人。說明文字提醒同名離線帳號會互踢。
 - HTTP 採 SDK 的**無 session** Streamable HTTP：每個 POST 新建 McpServer + transport，機器人放在共用 registry，與 MCP 連線無關（AI 重連後仍可操作）。GET/DELETE 回 405、壞 JSON 400、未知路徑 404。
 - body 上限 1 MB；超過時丟棄剩餘內容並回 413，超過 16 MB 直接斷線。
 - token 比對用 sha256 + timingSafeEqual，token 不寫 log。`/health` 不需要 token。

@@ -4,7 +4,7 @@
 
 ## 單元測試
 
-37 項全數通過（含 format 11 項、按鈕 8 項）（message-log、bot-registry、config、http-server），也在 Docker 建置時執行。
+47 項全數通過（2026-12-09；含 format、聊天按鈕、HUD、方塊與角度計算，以及 message-log、bot-registry、config、http-server），也在 Docker 建置時執行。
 
 ## HTTP 與多機器人
 
