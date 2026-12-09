@@ -39,14 +39,14 @@ async function main(): Promise<void> {
   );
 
   const createMcpServer = (): McpServer => {
-    const server = new McpServer({ name: pkg.name, version: pkg.version }, { instructions: instructions(config) });
+    const server = new McpServer({ name: 'ABMPT-TestDummy', title: 'ABMPT-TestDummy', version: pkg.version }, { instructions: instructions(config) });
     registerTools(server, registry);
     return server;
   };
 
   const server = await startHttpServer({ ...config.listen, token: config.token }, createMcpServer, logger);
   const { host, port } = config.listen;
-  logger.info(`${pkg.name} ${pkg.version} listening on http://${host.includes(':') ? `[${host}]` : host}:${port}/mcp`);
+  logger.info(`ABMPT-TestDummy ${pkg.version} listening on http://${host.includes(':') ? `[${host}]` : host}:${port}/mcp`);
 
   let shuttingDown = false;
   const shutdown = (why: string): void => {
