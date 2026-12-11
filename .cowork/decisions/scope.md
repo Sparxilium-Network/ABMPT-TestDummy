@@ -19,3 +19,5 @@
 - setup 印出與文件中的 MCP 伺服器名稱預設為 `ABMPT-TestDummy`（使用者指示）。
 - 相依版本：mineflayer 4.39.0、@modelcontextprotocol/sdk 1.32.x、zod 4、TypeScript 7。座標與物品型別直接用 `vec3`、`prismarine-item`（與 mineflayer 用的版本相同，列為直接相依以免依賴間接安裝）。CLI 解析用 `node:util` 的 `parseArgs`。
 - 連線失敗不寫入訊息紀錄（只寫 stderr），避免伺服器沒開時重連迴圈洗掉真正的訊息。
+- 文件語言（2026-12-12 使用者指示）：README 與 docs 以英文為主，繁體中文版放在 `docs/zh-tw/` 同名檔案（中文 README 為 `docs/zh-tw/README.md`），兩份互相連結、一起更新。README 開頭比照 ABMPT-AdvancedDummy：置中的專案圖示（`assets/ABMPT-TestDummy.png`，使用者提供）、標題與語言切換。`setup.ps1` 是中文，所以指向中文的 CLIENT-SETUP；`setup.sh` 是英文，指向英文版。測試插件 `test-plugin/click-probe/README.md` 仍為中文（只供開發驗證）。
+- README 警告比照 ABMPT，定位為類似 XAMPP 的開發用工具（2026-12-10 使用者指示）。MCP 伺服器回報的名稱與 title 為 `ABMPT-TestDummy`。

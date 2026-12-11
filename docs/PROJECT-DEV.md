@@ -1,169 +1,177 @@
-# 開發說明
+# Development guide
 
-> 最後修改：2026-12-09 ｜ 基於 commit：`d250caf`
+> Last modified: 2026-12-12 | Base commit: `e04e40b`
 
-相關文件：[設定 AI 用戶端](CLIENT-SETUP.md)、[MCP 工具一覽](MCP-TOOLS.md)。新增或修改工具時，要同步更新 MCP-TOOLS.md。
+English | [繁體中文](zh-tw/PROJECT-DEV.md)
 
-## 架構
+Related: [Setting up AI clients](CLIENT-SETUP.md), [MCP tool reference](MCP-TOOLS.md). When adding or changing a tool, update MCP-TOOLS.md too.
 
-單一 Node.js 程序（以 Docker Compose 常駐），可以同時管理多個機器人，所有 AI 用戶端共用：
+## Documentation
+
+English is the primary language. `README.md` and the files in `docs/` are in English; each has a Traditional Chinese copy in `docs/zh-tw/` with the same file name (the Chinese README is `docs/zh-tw/README.md`). Every file links to its counterpart under the title. When a document changes, update both copies and the "Last modified / Base commit" line of each.
+
+## Architecture
+
+A single Node.js process (kept running by Docker Compose) manages several bots at once, shared by all AI clients:
 
 ```
-AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@modelcontextprotocol/sdk）
-                                           │  tools*.ts
-                                           ▼
-                                      BotRegistry（名稱 → 機器人，閒置回收）
-                                           │  每個機器人一組
-                                           ▼
-                              BotManager ──TCP──► Minecraft 伺服器（離線模式）
-                                   │  mineflayer 事件 + 原始封包
-                                   ▼
-                              MessageLog（環形緩衝，id 游標，waitFor）
+AI client ──HTTP (Streamable HTTP, JSON-RPC)──► McpServer (@modelcontextprotocol/sdk)
+                                          │  tools*.ts
+                                          ▼
+                                     BotRegistry (name → bot, idle removal)
+                                          │  one set per bot
+                                          ▼
+                             BotManager ──TCP──► Minecraft server (offline mode)
+                                  │  mineflayer events + raw packets
+                                  ▼
+                             MessageLog (ring buffer, id cursors, waitFor)
 ```
 
-- `http-server.ts` 在 `/mcp` 提供 Streamable HTTP。採**無 session** 模式：每個 POST 都建立新的 `McpServer` 與 transport，請求結束就關閉；機器人存在共用的 `BotRegistry` 裡，不屬於任何 MCP session，所以 AI 重新連線後還能操作原本的機器人。驗證方式是比對 `Authorization: Bearer` 與環境變數 `ABMPT_TESTDUMMY_TOKEN`（雜湊後用 `timingSafeEqual`），token 不會寫進 log。
-- 只支援 HTTP，沒有 stdio transport。log 寫到 stderr，用 `docker compose logs` 查看。
-- 機器人是所有用戶端共用的，所以操作類工具的 `bot` 參數一律必填，避免 AI 誤操作到別人的機器人。
-- 不處理任何帳號憑證（固定使用 `auth: 'offline'`）。
-- 機器人用名稱識別（不分大小寫）；同一個程序裡名稱不能重複，因為同名的離線帳號連到同一台伺服器會互踢。
+- `http-server.ts` serves Streamable HTTP at `/mcp`. It is **stateless**: every POST creates a new `McpServer` and transport, closed when the request ends. Bots live in the shared `BotRegistry` and belong to no MCP session, so an AI can still operate its bots after reconnecting. Authentication compares `Authorization: Bearer` with the environment variable `ABMPT_TESTDUMMY_TOKEN` (hashed, then `timingSafeEqual`); the token is never logged.
+- HTTP only; there is no stdio transport. Logs go to stderr; read them with `docker compose logs`.
+- Bots are shared by every client, so the `bot` parameter is always required on operating tools, to keep an AI from operating someone else's bot by mistake.
+- No account credentials are handled (always `auth: 'offline'`).
+- Bots are identified by name (case-insensitive). Names must be unique within the process, because offline accounts with the same name on the same server kick each other.
+- The MCP server reports its name and title as `ABMPT-TestDummy` (`main.ts`).
 
-## 目錄
+## Layout
 
-| 路徑 | 內容 |
+| Path | Contents |
 |---|---|
-| `src/` | 程式碼（見下表） |
-| `src/test/` | 單元測試（`node:test`） |
-| `scripts/smoke.mjs` | MCP 端到端 smoke test：以 HTTP 連到執行中的服務（token 取自 `ABMPT_TESTDUMMY_TOKEN`），依序呼叫 `CALLS` 環境變數中的工具 |
-| `deploy/` | 部署目錄：`docker-compose.yml`、`setup.sh`（Linux／macOS）、`setup.ps1`（Windows）、`config/config.conf.example`；setup 產生的 `config/config.conf`、`secrets/token` 與 `.env` 不進版本控制，也不進 build context（`.dockerignore`）。見 [DEPLOY.md](DEPLOY.md) |
-| `.gitattributes` | 讓 `*.sh`、`deploy/docker-compose.yml`、`deploy/config/*.example` 一律以 LF 換行 |
-| `Dockerfile`、`.dockerignore` | Docker 映像檔：建置階段編譯並跑單元測試，執行階段只含正式相依與 `dist/` |
-| `scripts/licenses.mjs` | 從 `package-lock.json` 產生第三方授權清單，並檢查授權允許清單 |
-| `licenses/THIRD_PARTY_LICENSES.md` | 產生出來的第三方授權清單與授權全文（不要手動修改） |
-| `THIRD_PARTY_NOTICES.md` | 手寫的第三方聲明：發布形式、需要特別說明的套件、設計參考、商標 |
-| `dist/` | 編譯輸出（不進版本控制） |
+| `src/` | Source code (see the table below) |
+| `src/test/` | Unit tests (`node:test`) |
+| `scripts/smoke.mjs` | End-to-end MCP smoke test: connects over HTTP to a running service (token from `ABMPT_TESTDUMMY_TOKEN`) and calls the tools in the `CALLS` environment variable in order |
+| `deploy/` | Deployment: `docker-compose.yml`, `setup.sh` (Linux/macOS), `setup.ps1` (Windows), `config/config.conf.example`. The `config/config.conf`, `secrets/token` and `.env` that setup creates are kept out of git and out of the build context (`.dockerignore`). See [DEPLOY.md](DEPLOY.md) |
+| `assets/` | Project icon used by the README |
+| `test-plugin/click-probe/` | Test plugin for checking `click-chat` (Paper callbacks and custom clicks); see its README. Not shipped with the service |
+| `.gitattributes` | Forces LF line endings for `*.sh`, `deploy/docker-compose.yml` and `deploy/config/*.example` |
+| `Dockerfile`, `.dockerignore` | Docker image: the build stage compiles and runs the unit tests; the runtime stage holds only production dependencies and `dist/` |
+| `scripts/licenses.mjs` | Generates the third-party license list from `package-lock.json` and checks the license allow list |
+| `licenses/THIRD_PARTY_LICENSES.md` | Generated third-party license list with full license texts (do not edit by hand) |
+| `THIRD_PARTY_NOTICES.md` | Hand-written third-party notices: distribution form, packages that need a note, design references, trademarks |
+| `dist/` | Build output (not in git) |
 
-## 模組
+## Modules
 
-| 檔案 | 職責 |
+| File | Responsibility |
 |---|---|
-| `src/main.ts` | 進入點：解析參數、建立 `BotRegistry`、啟動 HTTP 服務、處理關閉（SIGTERM）；MCP `instructions`（含原始碼位置） |
-| `src/bot-registry.ts` | 多個機器人的建立、依名稱查找、移除、數量上限、閒置回收 |
-| `src/http-server.ts` | HTTP 服務：`/mcp`（token 驗證、無 session）、`/health` |
-| `src/config.ts` | 參數解析與驗證（`node:util` 的 `parseArgs`）。`--config` 讀 `key=value` 設定檔（未知的設定直接報錯；`config.version` 比 `CONFIG_VERSION` 新時拒絕啟動），命令列參數優先；token 取自 `--token-file`，沒有時取自環境變數 `ABMPT_TESTDUMMY_TOKEN`（本機開發用）。參數：`--listen`（預設 `127.0.0.1:3400`）、`--max-bots`、`--idle-timeout`（分鐘）、`--max-messages`、`--reconnect-delay`、`--log-level`；部署時由映像檔的預設 `CMD` 指定 `--config`、`--token-file` |
-| `src/logger.ts` | 只寫 stderr 的 logger |
-| `src/bot-manager.ts` | 單一機器人的 mineflayer 連線生命週期（連線、自動重連、手動斷線與重連），並把收到的訊息與事件寫進 `MessageLog`；也記錄 HUD 狀態、最後打開的告示牌編輯器與商人報價 |
-| `src/hud.ts` | 從原始封包追蹤計分板、隊伍、boss bar、Tab header／footer，並照客戶端的方式組出側邊欄。不依賴 bot，單元測試在 `src/test/hud.test.ts` |
-| `src/message-log.ts` | 有容量上限的訊息紀錄：id 游標查詢、`waitFor` |
-| `src/text.ts` | 把 JSON 字串、chat component、NBT component 轉成純文字或 JSON，並去掉 `§` 色碼；`toTagged` 轉成帶標記的文字 |
-| `src/payload.ts` | 點擊事件上保存原始 custom payload NBT 的屬性名稱（`text.ts` 寫入、`click.ts` 讀取） |
-| `test-plugin/click-probe/` | 驗證 `click-chat` 用的測試插件（Paper callback 與 custom 點擊），見其 README；不隨服務發布 |
-| `src/click.ts` | 從 chat component 找出按鈕（點擊、懸停、`insertion`，含繼承），並產生按鈕說明。純函式，單元測試在 `src/test/click.test.ts` |
-| `src/format.ts` | `format: "tagged"` 的轉換：把 chat component（含翻譯、`§` 色碼）轉成類似 MiniMessage 的標記。純函式，不依賴 bot，單元測試在 `src/test/format.test.ts` |
-| `src/tool-kit.ts` | 工具共用的參數 schema 與輔助函式：回傳格式、訊息收集、物品與視窗描述、Minecraft 角度換算、觸及距離檢查 |
-| `src/tools.ts` | `registerTools`：機器人管理、狀態、聊天、聊天按鈕、背包與 GUI、連線，並呼叫下列各檔的註冊函式 |
+| `src/main.ts` | Entry point: parses arguments, creates the `BotRegistry`, starts the HTTP service, handles shutdown (SIGTERM); MCP `instructions` (including the source location) |
+| `src/bot-registry.ts` | Creating, finding by name and removing bots; bot limit; idle removal |
+| `src/http-server.ts` | HTTP service: `/mcp` (token check, stateless) and `/health` |
+| `src/config.ts` | Argument parsing and validation (`parseArgs` from `node:util`). `--config` reads a `key=value` file (unknown settings are an error; a `config.version` newer than `CONFIG_VERSION` refuses to start); command-line arguments take precedence. The token comes from `--token-file`, or else from the environment variable `ABMPT_TESTDUMMY_TOKEN` (for local development). Arguments: `--listen` (default `127.0.0.1:3400`), `--max-bots`, `--idle-timeout` (minutes), `--max-messages`, `--reconnect-delay`, `--log-level`. In deployment the image's default `CMD` passes `--config` and `--token-file` |
+| `src/logger.ts` | Logger that writes only to stderr |
+| `src/bot-manager.ts` | One bot's mineflayer connection lifecycle (connect, automatic reconnect, manual disconnect and reconnect); writes received messages and events to `MessageLog`; also keeps HUD state, the last sign editor opened, and merchant offers |
+| `src/hud.ts` | Tracks the scoreboard, teams, boss bars and tab header/footer from raw packets, and builds the sidebar the way the client does. Does not depend on the bot; unit tests in `src/test/hud.test.ts` |
+| `src/message-log.ts` | Bounded message log: id cursor queries, `waitFor` |
+| `src/text.ts` | Turns JSON strings, chat components and NBT components into plain text or JSON and strips `§` codes; `toTagged` produces tagged text |
+| `src/payload.ts` | Name of the property on click events that keeps the raw custom payload NBT (written by `text.ts`, read by `click.ts`) |
+| `src/click.ts` | Finds buttons in a chat component (click, hover, `insertion`, including inherited ones) and describes them. Pure functions; unit tests in `src/test/click.test.ts` |
+| `src/format.ts` | The `format: "tagged"` conversion: turns a chat component (including translations and `§` codes) into MiniMessage-like tags. Pure functions that do not depend on the bot; unit tests in `src/test/format.test.ts` |
+| `src/tool-kit.ts` | Parameter schemas and helpers shared by tools: result formatting, message collection, item and window descriptions, Minecraft angle conversion, reach checks |
+| `src/tools.ts` | `registerTools`: bot management, status, chat, chat buttons, inventory and GUI, connection; calls the registration functions of the files below |
 | `src/tools-hud.ts` | `get-hud` |
-| `src/tools-items.ts` | `hold-item`、`use-item`、`toss-item`、`look`、`set-settings` |
-| `src/tools-world.ts` | 方塊工具：`block-info`、`find-blocks`、`interact-block`、`dig-block`、`place-block`、`place-entity`、`edit-sign` |
-| `src/tools-entities.ts` | 實體工具：`list-entities`、`interact-entity`、`trade`、`fish` |
+| `src/tools-items.ts` | `hold-item`, `use-item`, `toss-item`, `look`, `set-settings` |
+| `src/tools-world.ts` | Block tools: `block-info`, `find-blocks`, `interact-block`, `dig-block`, `place-block`, `place-entity`, `edit-sign` |
+| `src/tools-entities.ts` | Entity tools: `list-entities`, `interact-entity`, `trade`, `fish` |
 
-## 建置與測試
+## Build and test
 
 ```sh
-npm run build   # tsc 編譯到 dist/
-npm test        # 執行 dist/test/ 下的單元測試（需要先 build）
+npm run build   # compile with tsc into dist/
+npm test        # run the unit tests in dist/test/ (build first)
 ```
 
-不用 Docker、直接在本機跑服務（需要先 build）：
+Running the service locally without Docker (build first):
 
 ```sh
 ABMPT_TESTDUMMY_TOKEN=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))") node dist/main.js
 ```
 
-smoke test 見下方「測試中央服務」。
+For the smoke test, see "Testing the central service" below.
 
-部署腳本（`deploy/setup.sh`、`deploy/setup.ps1`）的注意事項，做法參考 Sparxilium-Network/GitStatus：
+Notes on the deployment scripts (`deploy/setup.sh`, `deploy/setup.ps1`), modeled on Sparxilium-Network/GitStatus:
 
-- 兩支腳本的流程要保持一致：建立或升級 `config/config.conf` → 產生 token → 權限 → `docker compose up -d --build --force-recreate` → 等 `/health`。只做部署，不修改 `.mcp.json` 或任何用戶端設定。
-- **設定檔格式升級**：增加或改名設定時，同時調高 `src/config.ts` 的 `CONFIG_VERSION`、兩支腳本的 `CONFIG_VERSION`／`$ConfigVersion`，並在升級迴圈加一個步驟直接修改既有的 `config.conf`。
-- 設定檔還不存在就執行 `docker compose up` 時，Docker 會在掛載位置建立空目錄；腳本只在目錄是空的（或只有範例複本）時自動移除。
-- token 用作業系統的亂數產生（`/dev/urandom`、`RandomNumberGenerator`），寫成不含換行的檔案，只在產生的那一次顯示。`setup.sh` 以 `umask 077` 寫入，再設成 uid 10001、chmod 400（需要 root）；Windows 沒有對應的擁有者設定。
-- 偵測到容器狀態是 `restarting`／`exited` 時立刻停下並顯示 log，不要等到逾時。
-- `setup.ps1` 要相容 Windows PowerShell 5.1：檔案存成 UTF-8 **含 BOM**；不用三元運算子、`&&`；傳給原生程式的引數不要含雙引號（5.1 會吃掉）；`ErrorActionPreference=Stop` 時原生程式的 stderr 會變成例外，呼叫 docker 時要暫時放寬（`Invoke-Quiet`）；參數上的 `ValidateSet` 會一直綁在變數上，不要把參數變數重新賦值成清單以外的值。
-- `setup.sh` 的訊息與註解一律使用英文（只含 ASCII）。
-- `setup.sh` 的畫面用 gum，函式（`ask_yes`、`ask_text`、`choose`、gum 的安裝與 SHA-256 檢查）照 ABMPT 的 `deploy/setup.sh`；要更新 gum 版本時兩邊一起改。`$(...)` 裡呼叫的提示函式，說明文字一律寫到 stderr，stdout 只留答案。
-- 綁定位址與埠號存在 `deploy/.env`（`TESTDUMMY_BIND_IP`、`TESTDUMMY_PORT`），只影響 `docker-compose.yml` 的 `ports`；容器內固定監聽 3400，健康檢查也用 3400。`docker compose up` 之前先檢查埠號沒有被其他容器或程式占用，避免舊容器已移除、新容器卻起不來。
-- PowerShell 字串裡變數後面緊接中文字時要寫成 `${變數}`：中文字可以是變數名稱的一部分。
-- 寫給容器讀的檔案（`config.conf`、`token`）用不含 BOM 的 UTF-8 與 LF。
+- Both scripts follow the same flow: create or upgrade `config/config.conf` → generate the token → permissions → `docker compose up -d --build --force-recreate` → wait for `/health`. They only deploy; they never change `.mcp.json` or any client configuration.
+- **Settings format upgrades**: when adding or renaming a setting, raise `CONFIG_VERSION` in `src/config.ts` and `CONFIG_VERSION` / `$ConfigVersion` in both scripts, and add a step to the upgrade loop that edits the existing `config.conf` directly.
+- If `docker compose up` runs before the settings file exists, Docker creates an empty directory at the mount point; the scripts remove it automatically only when it is empty (or holds only the sample copy).
+- The token comes from the operating system's random source (`/dev/urandom`, `RandomNumberGenerator`), is written without a trailing newline, and is shown only when generated. `setup.sh` writes it under `umask 077`, then sets owner uid 10001 and mode 400 (needs root); Windows has no matching owner setting.
+- When the container state is `restarting` / `exited`, stop immediately and show the log instead of waiting for the timeout.
+- `setup.ps1` must work in Windows PowerShell 5.1: save the file as UTF-8 **with BOM**; no ternary operator or `&&`; arguments passed to native programs must not contain double quotes (5.1 drops them); with `ErrorActionPreference=Stop`, a native program's stderr becomes an exception, so relax it temporarily when calling docker (`Invoke-Quiet`); a `ValidateSet` on a parameter stays bound to the variable, so never assign the parameter a value outside the set.
+- Messages and comments in `setup.sh` are English only (ASCII only). `setup.ps1` messages are in Traditional Chinese.
+- `setup.sh` uses gum for its screens; the functions (`ask_yes`, `ask_text`, `choose`, gum installation and SHA-256 check) follow ABMPT's `deploy/setup.sh`. Update the gum version in both projects together. For prompt functions called inside `$(...)`, write all prompt text to stderr and leave only the answer on stdout.
+- The bind address and port are stored in `deploy/.env` (`TESTDUMMY_BIND_IP`, `TESTDUMMY_PORT`) and only affect `ports` in `docker-compose.yml`; the container always listens on 3400, and so does the health check. Before `docker compose up`, check that no other container or program holds the port, so the old container is not removed while the new one cannot start.
+- In PowerShell strings, write a variable followed directly by Chinese text as `${variable}`: Chinese characters can be part of a variable name.
+- Files written for the container to read (`config.conf`, `token`) use UTF-8 without BOM and LF.
 
-測試中央服務（在 `deploy/` 部署後，在專案根目錄執行；測試閒置回收時可以把 `config.conf` 的 `idle-timeout` 改成 1，再 `setup upgrade`）：
+Testing the central service (after deploying in `deploy/`, run from the project root; to test idle removal, set `idle-timeout` in `config.conf` to 1 and run `setup upgrade`):
 
 ```sh
 export ABMPT_TESTDUMMY_TOKEN=$(sudo cat deploy/secrets/token)
-CALLS='[["bot-create",{"host":"<主機>","port":<遊戲埠>,"username":"TestDummy_9"}],["run-command",{"bot":"TestDummy_9","command":"/help"}]]' node scripts/smoke.mjs
+CALLS='[["bot-create",{"host":"<host>","port":<game port>,"username":"TestDummy_9"}],["run-command",{"bot":"TestDummy_9","command":"/help"}]]' node scripts/smoke.mjs
 ```
 
-在 Windows 上測 `setup.sh`：用 `docker:cli` 容器掛 Docker socket，並把專案掛在 Docker Desktop daemon 看得到的路徑（`/run/desktop/mnt/host/c/...`），compose 的相對路徑掛載才會對應到主機上的檔案。
+Testing `setup.sh` on Windows: use a `docker:cli` container with the Docker socket mounted, and mount the project at a path the Docker Desktop daemon can see (`/run/desktop/mnt/host/c/...`) so the relative mounts in compose map to files on the host.
 
-Docker 映像檔的注意事項：
+Notes on the Docker image:
 
-- 執行階段用 `npm ci --omit=dev --ignore-scripts` 安裝，`dist/test/` 不放進去。
-- 映像檔會連同 `node_modules` 一起散布，所以 `LICENSE`、`THIRD_PARTY_NOTICES.md`、`licenses/` 都要複製進去（見下方「授權」）。
-- 以專用的 uid 10001 執行，不要改回 root；`deploy/setup.sh` 依這個 uid 設定 `secrets/` 的擁有者。預設 `CMD` 就是部署用的參數（`--listen 0.0.0.0:3400 --config /config/config.conf --token-file /run/secrets/token`），映像檔也帶 `HEALTHCHECK`。`main.ts` 會處理 SIGTERM，`docker stop` 不需要等逾時。
+- The runtime stage installs with `npm ci --omit=dev --ignore-scripts` and does not include `dist/test/`.
+- The image ships with `node_modules`, so `LICENSE`, `THIRD_PARTY_NOTICES.md` and `licenses/` must be copied in (see "License" below).
+- It runs as the dedicated uid 10001; do not switch back to root. `deploy/setup.sh` sets the owner of `secrets/` to this uid. The default `CMD` is the deployment arguments (`--listen 0.0.0.0:3400 --config /config/config.conf --token-file /run/secrets/token`), and the image has a `HEALTHCHECK`. `main.ts` handles SIGTERM, so `docker stop` does not wait for the timeout.
 
-## 授權
+## License
 
-- 本專案以 `AGPL-3.0-or-later` 授權，`package.json` 的 `license` 欄位也是這個值。
-- 每個原始碼檔案的開頭都要有 `// SPDX-License-Identifier: AGPL-3.0-or-later`；有 shebang 的檔案，放在 shebang 的下一行。
-- 新增、移除或升級相依套件（只要 `package-lock.json` 有變動）後，執行：
+- The project is licensed `AGPL-3.0-or-later`, which is also the `license` field in `package.json`.
+- Every source file starts with `// SPDX-License-Identifier: AGPL-3.0-or-later`; in a file with a shebang, it goes on the line after the shebang.
+- After adding, removing or upgrading dependencies (whenever `package-lock.json` changes), run:
 
   ```sh
-  npm run licenses         # 重新產生 licenses/THIRD_PARTY_LICENSES.md
-  npm run licenses:check   # 檢查授權允許清單，以及檔案是否已更新
+  npm run licenses         # regenerate licenses/THIRD_PARTY_LICENSES.md
+  npm run licenses:check   # check the allow list and that the file is current
   ```
 
-- 允許的授權定義在 `scripts/licenses.mjs` 的 `ALLOWED`，都與 AGPL v3 相容。授權不在清單內的套件，要先人工審查：確認相容時加進 `EXCEPTIONS` 並附上說明，同時更新 `THIRD_PARTY_NOTICES.md`；不相容就不能使用。
-- Docker 映像檔和原始碼不同，裡面包含 Node.js 執行環境、Alpine 套件和 `node_modules`，散布映像檔就等於重新散布這些第三方元件。映像檔裡要保留 `LICENSE`、`THIRD_PARTY_NOTICES.md`、`licenses/`，並以 OCI label 標明授權與原始碼位置。要公開發布映像檔前，先確認 Node.js 與基底映像檔的授權義務。
-- **AGPL §13**：服務讓其他人透過網路使用本程式，所以必須提供取得原始碼的方式。目前在 MCP 的 `instructions` 裡附上原始碼網址（`main.ts` 的 `SOURCE_URL`），映像檔也有 OCI label。修改程式後對外提供服務時，網址要指向修改後的原始碼。
-- 參考其他專案的設計時，不要直接複製程式碼。如果真的需要引入第三方程式碼，要保留原本的版權與授權聲明，並記錄在 `THIRD_PARTY_NOTICES.md`。
+- Allowed licenses are defined in `ALLOWED` in `scripts/licenses.mjs`, all compatible with AGPL v3. A package with a license not on the list needs a manual review first: if compatible, add it to `EXCEPTIONS` with an explanation and update `THIRD_PARTY_NOTICES.md`; if not, it cannot be used.
+- The Docker image differs from the source: it contains the Node.js runtime, Alpine packages and `node_modules`, so distributing the image redistributes those third-party components. Keep `LICENSE`, `THIRD_PARTY_NOTICES.md` and `licenses/` in the image, and state the license and source location with OCI labels. Before publishing the image, check the license obligations of Node.js and the base image.
+- **AGPL §13**: the service lets others use the program over a network, so it must offer a way to get the source. The source URL is currently included in the MCP `instructions` (`SOURCE_URL` in `main.ts`), and the image has an OCI label. If you modify the program and offer it as a service, the URL must point to the modified source.
+- When borrowing design ideas from other projects, do not copy their code. If third-party code really must be included, keep its copyright and license notices and record it in `THIRD_PARTY_NOTICES.md`.
 
-## 訊息來源
+## Message sources
 
-訊息紀錄使用 mineflayer 的 `message` 事件，而不是 `chat` 事件。`chat` 只涵蓋玩家的公開聊天，`message` 則涵蓋伺服器送來的所有聊天封包：
+The message log uses mineflayer's `message` event rather than `chat`. `chat` only covers public player chat, while `message` covers every chat packet the server sends:
 
-| `message` 的 position | 紀錄類型 |
+| `message` position | Log type |
 |---|---|
 | `chat` | `chat` |
 | `system` | `system` |
 | `game_info` | `actionbar` |
 
-1.17 以後的協定把 action bar 和 title 拆成獨立的封包。mineflayer 不處理 `action_bar`，而 `title` 事件會把 NBT component 弄壞，所以這些直接監聽原始封包：
+Since 1.17 the protocol has separate packets for the action bar and titles. mineflayer does not handle `action_bar`, and its `title` event breaks NBT components, so these raw packets are listened to directly:
 
-| 封包 | 紀錄類型 |
+| Packet | Log type |
 |---|---|
 | `action_bar` | `actionbar` |
 | `set_title_text` | `title` |
 | `set_title_subtitle` | `subtitle` |
 
-只有 1.17 以前的伺服器才會用 mineflayer 的 `title` 事件。
+mineflayer's `title` event is used only for servers older than 1.17.
 
-`json` 欄位：prismarine-chat 的 `_sanitizeJson` 會丟掉它不認得的欄位（例如 1.21.5 以後的 `click_event`、`hover_event`），所以系統訊息的 `json` 是從原始 `system_chat` 封包取出的，NBT 會先轉成 JSON。這個監聽器用 `prependListener` 註冊，確保它比 mineflayer 發出 `message` 事件更早執行。
+The `json` field: prismarine-chat's `_sanitizeJson` drops fields it does not know (such as `click_event` and `hover_event` from 1.21.5 on), so the `json` of system messages is taken from the raw `system_chat` packet, with NBT converted to JSON first. That listener is registered with `prependListener` so it runs before mineflayer emits the `message` event.
 
-連線失敗只寫到 stderr，不寫進訊息紀錄，避免伺服器沒開時，重連循環把真正的訊息洗掉。
+Connection failures are written only to stderr, not to the message log, so a reconnect loop against a server that is down does not flush out the real messages.
 
-## 自動重連
+## Automatic reconnect
 
-斷線後，從 `--reconnect-delay` 開始指數退避，最長 60 秒，另外加上隨機延遲；spawn 成功後歸零。不用固定間隔是因為 Paper 預設同一個 IP 的兩次連線至少要隔 4 秒，而且每次被拒的連線都會重新計時，多個機器人從同一台機器連線時，固定間隔可能永遠連不進去。
+After a disconnect, the delay starts at `--reconnect-delay` and grows exponentially up to 60 seconds, plus random jitter; it resets after a successful spawn. A fixed interval is not used because Paper requires at least 4 seconds between two connections from the same IP by default, and every refused connection restarts that timer, so several bots connecting from one machine at a fixed interval might never get in.
 
-`bot.quit` 要等 mineflayer 的內部插件載入後才會存在，所以斷線時一律透過 `endBot()`，在還沒載入時改用 `bot._client.end`。
+`bot.quit` exists only after mineflayer's internal plugins have loaded, so disconnects always go through `endBot()`, which falls back to `bot._client.end` before then.
 
-## 新增工具
+## Adding a tool
 
-依功能放進對應的 `src/tools*.ts`，在該檔的註冊函式裡呼叫 `server.registerTool`（新的檔案要在 `tools.ts` 的 `registerTools` 裡呼叫）。共用的 schema 與輔助函式放在 `src/tool-kit.ts`：
+Put it in the matching `src/tools*.ts` and call `server.registerTool` in that file's registration function (a new file must be called from `registerTools` in `tools.ts`). Shared schemas and helpers go in `src/tool-kit.ts`:
 
-- 操作某個機器人的工具，加上 `bot: botSchema` 參數，並用 `registry.get(botName)` 取得 `{ manager, log }`；`get` 會更新最後操作時間，閒置回收以此為準。只列出資訊、不算操作的工具（例如 `bot-list`）不要呼叫 `get`。
-- 需要機器人在線時，先 `await manager.waitOnline()`。
-- 錯誤用 `fail()` 回傳，讓用戶端收到 `isError: true`。
-- 會引發伺服器回應的操作，先記下 `log.lastId` 當游標，回傳之後收到的訊息。
-- 機器人不會走路，需要移動的操作讓使用者先用 `tp`；要對方塊或實體動作時，先用 `checkReach` 檢查真人玩家的觸及距離。
-- 判斷結果要以伺服器送回的資料為準。mineflayer 有些操作會先改本地狀態（例如挖完方塊就把本地方塊設成空氣），伺服器拒絕時不一定會再送更新，`dig-block` 因此改看 `block_change` 封包。
-- 完成後同步更新 [MCP-TOOLS.md](MCP-TOOLS.md)。
+- A tool that operates a bot takes a `bot: botSchema` parameter and gets `{ manager, log }` from `registry.get(botName)`. `get` updates the last-use time that idle removal relies on. Tools that only list information and do not count as use (such as `bot-list`) must not call `get`.
+- If the bot must be online, `await manager.waitOnline()` first.
+- Return errors with `fail()` so the client gets `isError: true`.
+- For actions that trigger a server reply, record `log.lastId` first as a cursor and return the messages received after it.
+- Bots do not walk; for actions that need movement, have the user `tp` first. Before acting on a block or entity, check a real player's reach with `checkReach`.
+- Judge results by what the server sends back. Some mineflayer actions change local state first (for example, after digging, the local block is set to air), and the server does not always send an update when it refuses, so `dig-block` watches the `block_change` packet instead.
+- When done, update [MCP-TOOLS.md](MCP-TOOLS.md) as well.

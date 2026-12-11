@@ -349,7 +349,7 @@ if ($newToken) {
 Write-Host ''
 Write-Host '  接下來：'
 Write-Host '    在每台 AI 所在的機器設定環境變數 ABMPT_TESTDUMMY_TOKEN（值為上面的 token），'
-Write-Host '    再把下面的設定加進 .mcp.json 的 mcpServers（其他用戶端見 docs/CLIENT-SETUP.md）：'
+Write-Host '    再把下面的設定加進 .mcp.json 的 mcpServers（其他用戶端見 docs/zh-tw/CLIENT-SETUP.md）：'
 Write-Host ''
 Write-Host '      "ABMPT-TestDummy": {'
 Write-Host '        "type": "http",'
