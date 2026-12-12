@@ -1,6 +1,6 @@
 # Deployment and operations
 
-> Last modified: 2026-12-12 | Base commit: `e04e40b`
+> Last modified: 2026-12-13 | Base commit: `95099f6`
 
 English | [繁體中文](zh-tw/DEPLOY.md)
 
@@ -40,10 +40,11 @@ The script:
 1. Creates `config/config.conf` (copied from the sample; an existing file is kept) and upgrades an older format to the current `config.version`.
 2. Generates `secrets/token` (32 random bytes, hex).
 3. Asks for the bind address (default `0.0.0.0`, all interfaces; you can also pick one of this host's IPs, or `127.0.0.1` for local use only) and the port (default `3400`), and writes them to `.env`. If the port is taken by another container or program, it asks for another one.
-4. Linux/macOS: makes uid 10001 the owner of `secrets/` and sets the token's mode to 400.
-5. Checks that the port is free, runs `docker compose up -d --build --force-recreate`, and waits until `/health` answers.
-6. Shows the port, bind address and MCP URL (`upgrade` shows them too).
-7. Shows the token (**only this once**) and a sample client entry.
+4. Asks whether to keep the pure defaults or which patches for upstream bugs to enable (see `patches` below), and writes the answer to `config.conf`. A new install suggests enabling them.
+5. Linux/macOS: makes uid 10001 the owner of `secrets/` and sets the token's mode to 400.
+6. Checks that the port is free, runs `docker compose up -d --build --force-recreate`, and waits until `/health` answers.
+7. Shows the port, bind address and MCP URL (`upgrade` shows them too).
+8. Shows the token (**only this once**) and a sample client entry.
 
 In a terminal, `setup.sh` uses [gum](https://github.com/charmbracelet/gum) for its menus (arrow keys to move, Enter to confirm, Ctrl+C to cancel), the same way ABMPT does. If gum is missing it installs it first (Linux only): with apt if the system repositories have it; otherwise it asks whether to add Charm's APT repository (repo.charm.sh, signed) or to download a pinned version from GitHub and check its SHA-256. With the environment variable `TESTDUMMY_SETUP_PLAIN=1`, when gum cannot be installed, or when not running in a terminal, it falls back to plain text prompts. `setup.ps1` always uses text prompts.
 
@@ -54,7 +55,7 @@ The script can be run again. When the service is already installed, it asks firs
 | Option | Action |
 |---|---|
 | 1) Upgrade (default) | Keeps all settings and the token, fixes permissions, rebuilds and restarts the service |
-| 2) Configure | Lets you generate a new token (every AI client must then switch to it) |
+| 2) Configure | Asks every question again: a new token (every AI client must then switch to it), the address and port, and the patches |
 
 ## Settings
 
@@ -62,12 +63,21 @@ The script can be run again. When the service is already installed, it asks firs
 
 | Setting | Default | Description |
 |---|---|---|
-| `config.version` | `1` | File format version, managed by setup; do not edit |
+| `config.version` | `2` | File format version, managed by setup; do not edit |
 | `idle-timeout` | `30` | Minutes without any tool using a bot before it leaves and is deleted; `0` disables this |
 | `max-bots` | `10` | Maximum number of bots at once (1–100) |
 | `max-messages` | `500` | Messages kept per bot |
 | `reconnect-delay` | `3000` | Wait before the first reconnect after a disconnect (ms); it then grows exponentially up to 60 seconds |
 | `log-level` | `info` | `debug` / `info` / `warn` / `error` |
+| `patches` | empty | Fixes for upstream bugs, comma separated; empty or `none` means none (pure defaults). See the table below |
+
+Patches (`patches`):
+
+| Patch | What it does |
+|---|---|
+| `tick-end` | Sends `tick_end` after every client tick, like the vanilla client since 1.21.2 ([mineflayer#4137](https://github.com/PrismarineJS/mineflayer/pull/4137), merged but not released). Without it, 26.3 and newer servers kick every bot about 1.5 seconds after it joins (`Invalid move player packet received`). Harmless on older servers |
+
+A patch only applies to the mineflayer version it was made from. With another version the service skips it and logs a warning, because a newer release may already contain the fix. The log says which patches are enabled when the service starts.
 
 If a setting name is misspelled, the service refuses to start and the log names the line, so a wrong setting is never silently ignored; setup notices that the container keeps restarting and shows the log.
 

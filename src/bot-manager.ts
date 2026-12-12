@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import mineflayer from 'mineflayer';
 import type { Bot } from 'mineflayer';
 import type { Logger } from './logger.js';
+import type { MineflayerPlugin } from './patches.js';
 import type { MessageLog, MessageType } from './message-log.js';
 import { toComponentJson, toPlainText } from './text.js';
 import { HudTracker } from './hud.js';
@@ -22,6 +23,8 @@ export interface BotOptions {
   /** Minecraft version string, or undefined for auto-detect. */
   version: string | undefined;
   reconnectDelayMs: number;
+  /** mineflayer internal plugins replaced by enabled patches. */
+  plugins: Record<string, MineflayerPlugin>;
 }
 
 /** Where the server last opened the sign editor for this bot (after placing or clicking a sign). */
@@ -88,6 +91,7 @@ export class BotManager {
       version: version ?? false,
       hideErrors: true,
       logErrors: false,
+      plugins: { ...this.config.plugins },
     } as mineflayer.BotOptions);
     this.bot = bot;
     this.wire(bot);

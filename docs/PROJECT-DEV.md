@@ -1,6 +1,6 @@
 # Development guide
 
-> Last modified: 2026-12-13 | Base commit: `c31e1e4`
+> Last modified: 2026-12-13 | Base commit: `95099f6`
 
 English | [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -42,10 +42,11 @@ AI client ──HTTP (Streamable HTTP, JSON-RPC)──► McpServer (@modelconte
 | `src/test/` | Unit tests (`node:test`) |
 | `scripts/smoke.mjs` | End-to-end MCP smoke test: connects over HTTP to a running service (token from `ABMPT_TESTDUMMY_TOKEN`) and calls the tools in the `CALLS` environment variable in order |
 | `deploy/` | Deployment: `docker-compose.yml`, `setup.sh` (Linux/macOS), `setup.ps1` (Windows), `config/config.conf.example`. The `config/config.conf`, `secrets/token` and `.env` that setup creates are kept out of git and out of the build context (`.dockerignore`). See [DEPLOY.md](DEPLOY.md) |
+| `patches/` | Fixed copies of mineflayer plugins for the `patches` setting (see [Patches for upstream bugs](#patches-for-upstream-bugs)) |
 | `assets/` | Project icon used by the README |
 | `test-plugin/click-probe/` | Test plugin for checking `click-chat` (Paper callbacks and custom clicks) and `click-window` (logs every inventory click and drag as the server sees it); see its README. Not shipped with the service |
 | `.gitattributes` | Forces LF line endings for `*.sh`, `deploy/docker-compose.yml` and `deploy/config/*.example` |
-| `Dockerfile`, `.dockerignore` | Docker image: the build stage compiles and runs the unit tests; the runtime stage holds only production dependencies and `dist/` |
+| `Dockerfile`, `.dockerignore` | Docker image: the build stage compiles and runs the unit tests; the runtime stage holds only production dependencies, `dist/` and `patches/` |
 | `scripts/licenses.mjs` | Generates the third-party license list from `package-lock.json` and checks the license allow list |
 | `licenses/THIRD_PARTY_LICENSES.md` | Generated third-party license list with full license texts (do not edit by hand) |
 | `THIRD_PARTY_NOTICES.md` | Hand-written third-party notices: distribution form, packages that need a note, design references, trademarks |
@@ -58,8 +59,9 @@ AI client ──HTTP (Streamable HTTP, JSON-RPC)──► McpServer (@modelconte
 | `src/main.ts` | Entry point: parses arguments, creates the `BotRegistry`, starts the HTTP service, handles shutdown (SIGTERM); MCP `instructions` (including the source location) |
 | `src/bot-registry.ts` | Creating, finding by name and removing bots; bot limit; idle removal |
 | `src/http-server.ts` | HTTP service: `/mcp` (token check, stateless) and `/health` |
-| `src/config.ts` | Argument parsing and validation (`parseArgs` from `node:util`). `--config` reads a `key=value` file (unknown settings are an error; a `config.version` newer than `CONFIG_VERSION` refuses to start); command-line arguments take precedence. The token comes from `--token-file`, or else from the environment variable `ABMPT_TESTDUMMY_TOKEN` (for local development). Arguments: `--listen` (default `127.0.0.1:3400`), `--max-bots`, `--idle-timeout` (minutes), `--max-messages`, `--reconnect-delay`, `--log-level`. In deployment the image's default `CMD` passes `--config` and `--token-file` |
+| `src/config.ts` | Argument parsing and validation (`parseArgs` from `node:util`). `--config` reads a `key=value` file (unknown settings are an error; a `config.version` newer than `CONFIG_VERSION` refuses to start); command-line arguments take precedence. The token comes from `--token-file`, or else from the environment variable `ABMPT_TESTDUMMY_TOKEN` (for local development). Arguments: `--listen` (default `127.0.0.1:3400`), `--max-bots`, `--idle-timeout` (minutes), `--max-messages`, `--reconnect-delay`, `--log-level`, `--patches`. In deployment the image's default `CMD` passes `--config` and `--token-file` |
 | `src/logger.ts` | Logger that writes only to stderr |
+| `src/patches.ts` | Optional patches for upstream bugs: parses the `patches` setting and loads the fixed plugin copies for the installed mineflayer version (see [Patches for upstream bugs](#patches-for-upstream-bugs)) |
 | `src/bot-manager.ts` | One bot's mineflayer connection lifecycle (connect, automatic reconnect, manual disconnect and reconnect); writes received messages and events to `MessageLog`; also keeps HUD state, the last sign editor opened, and merchant offers |
 | `src/hud.ts` | Tracks the scoreboard, teams, boss bars and tab header/footer from raw packets, and builds the sidebar the way the client does. Does not depend on the bot; unit tests in `src/test/hud.test.ts` |
 | `src/message-log.ts` | Bounded message log: id cursor queries, `waitFor` |
@@ -164,6 +166,19 @@ Connection failures are written only to stderr, not to the message log, so a rec
 After a disconnect, the delay starts at `--reconnect-delay` and grows exponentially up to 60 seconds, plus random jitter; it resets after a successful spawn. A fixed interval is not used because Paper requires at least 4 seconds between two connections from the same IP by default, and every refused connection restarts that timer, so several bots connecting from one machine at a fixed interval might never get in.
 
 `bot.quit` exists only after mineflayer's internal plugins have loaded, so disconnects always go through `endBot()`, which falls back to `bot._client.end` before then.
+
+## Patches for upstream bugs
+
+`src/patches.ts` lists optional fixes for mineflayer bugs that are fixed upstream but not released yet; `patches` in config.conf (or `--patches`) picks which ones to apply. Each patch is a fixed copy of one mineflayer internal plugin, kept in `patches/<name>/`, and is passed to `createBot` through its `plugins` option, which replaces the internal plugin of the same name. node_modules is never modified.
+
+- A patch records the mineflayer version it was copied from and only applies to that version; with any other version it is skipped with a warning, because the copy would undo the release's other changes.
+- `src/test/patches.test.ts` compares each copy with the installed original and fails if anything outside the intended change differs, so a dependency update shows whether the patch still fits.
+- To add one: copy the plugin into `patches/<name>/`, change its relative `require` paths to `mineflayer/lib/...`, apply the upstream change, add it to `PATCHES` in `src/patches.ts`, to `PATCH_NAMES`/`PATCH_INFO` in `deploy/setup.sh`, to `$PatchList` in `deploy/setup.ps1`, to the sample config and to DEPLOY.md, and extend the test.
+- Remove a patch once a mineflayer release contains the fix.
+
+| Patch | File | Upstream |
+|---|---|---|
+| `tick-end` | `patches/mineflayer-tick-end/physics.cjs` (mineflayer 4.39.0 `lib/plugins/physics.js`) | [mineflayer#4137](https://github.com/PrismarineJS/mineflayer/pull/4137); bug report [mineflayer#4189](https://github.com/PrismarineJS/mineflayer/issues/4189) |
 
 ## Adding a tool
 

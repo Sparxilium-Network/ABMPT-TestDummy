@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { BotManager } from './bot-manager.js';
 import type { Logger } from './logger.js';
+import type { MineflayerPlugin } from './patches.js';
 import { MessageLog } from './message-log.js';
 
 const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
@@ -11,6 +12,8 @@ export interface RegistryOptions {
   reconnectDelayMs: number;
   /** Remove a bot after this long without any tool call. 0 = never. */
   idleTimeoutMs: number;
+  /** mineflayer internal plugins replaced by enabled patches (src/patches.ts). */
+  plugins?: Record<string, MineflayerPlugin>;
 }
 
 export interface CreateBotRequest {
@@ -73,6 +76,7 @@ export class BotRegistry {
         username: req.username,
         version: req.version || undefined,
         reconnectDelayMs: this.options.reconnectDelayMs,
+        plugins: this.options.plugins ?? {},
       },
       log,
       this.logger.child(req.username),

@@ -1,6 +1,6 @@
 # 開發說明
 
-> 最後修改：2026-12-13 ｜ 基於 commit：`c31e1e4`
+> 最後修改：2026-12-13 ｜ 基於 commit：`95099f6`
 
 [English](../PROJECT-DEV.md) | 繁體中文
 
@@ -42,9 +42,10 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 | `src/test/` | 單元測試（`node:test`） |
 | `scripts/smoke.mjs` | MCP 端到端 smoke test：以 HTTP 連到執行中的服務（token 取自 `ABMPT_TESTDUMMY_TOKEN`），依序呼叫 `CALLS` 環境變數中的工具 |
 | `deploy/` | 部署目錄：`docker-compose.yml`、`setup.sh`（Linux／macOS）、`setup.ps1`（Windows）、`config/config.conf.example`；setup 產生的 `config/config.conf`、`secrets/token` 與 `.env` 不進版本控制，也不進 build context（`.dockerignore`）。見 [DEPLOY.md](DEPLOY.md) |
+| `patches/` | `patches` 設定使用的 mineflayer plugin 修正複本（見[修正上游問題的 patch](#修正上游問題的-patch)） |
 | `assets/` | README 使用的專案圖示 |
 | `.gitattributes` | 讓 `*.sh`、`deploy/docker-compose.yml`、`deploy/config/*.example` 一律以 LF 換行 |
-| `Dockerfile`、`.dockerignore` | Docker 映像檔：建置階段編譯並跑單元測試，執行階段只含正式相依與 `dist/` |
+| `Dockerfile`、`.dockerignore` | Docker 映像檔：建置階段編譯並跑單元測試，執行階段只含正式相依、`dist/` 與 `patches/` |
 | `scripts/licenses.mjs` | 從 `package-lock.json` 產生第三方授權清單，並檢查授權允許清單 |
 | `licenses/THIRD_PARTY_LICENSES.md` | 產生出來的第三方授權清單與授權全文（不要手動修改） |
 | `THIRD_PARTY_NOTICES.md` | 手寫的第三方聲明：發布形式、需要特別說明的套件、設計參考、商標 |
@@ -57,8 +58,9 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 | `src/main.ts` | 進入點：解析參數、建立 `BotRegistry`、啟動 HTTP 服務、處理關閉（SIGTERM）；MCP `instructions`（含原始碼位置） |
 | `src/bot-registry.ts` | 多個機器人的建立、依名稱查找、移除、數量上限、閒置回收 |
 | `src/http-server.ts` | HTTP 服務：`/mcp`（token 驗證、無 session）、`/health` |
-| `src/config.ts` | 參數解析與驗證（`node:util` 的 `parseArgs`）。`--config` 讀 `key=value` 設定檔（未知的設定直接報錯；`config.version` 比 `CONFIG_VERSION` 新時拒絕啟動），命令列參數優先；token 取自 `--token-file`，沒有時取自環境變數 `ABMPT_TESTDUMMY_TOKEN`（本機開發用）。參數：`--listen`（預設 `127.0.0.1:3400`）、`--max-bots`、`--idle-timeout`（分鐘）、`--max-messages`、`--reconnect-delay`、`--log-level`；部署時由映像檔的預設 `CMD` 指定 `--config`、`--token-file` |
+| `src/config.ts` | 參數解析與驗證（`node:util` 的 `parseArgs`）。`--config` 讀 `key=value` 設定檔（未知的設定直接報錯；`config.version` 比 `CONFIG_VERSION` 新時拒絕啟動），命令列參數優先；token 取自 `--token-file`，沒有時取自環境變數 `ABMPT_TESTDUMMY_TOKEN`（本機開發用）。參數：`--listen`（預設 `127.0.0.1:3400`）、`--max-bots`、`--idle-timeout`（分鐘）、`--max-messages`、`--reconnect-delay`、`--log-level`、`--patches`；部署時由映像檔的預設 `CMD` 指定 `--config`、`--token-file` |
 | `src/logger.ts` | 只寫 stderr 的 logger |
+| `src/patches.ts` | 修正上游問題的可選 patch：解析 `patches` 設定，並依已安裝的 mineflayer 版本載入修正後的 plugin 複本（見[修正上游問題的 patch](#修正上游問題的-patch)） |
 | `src/bot-manager.ts` | 單一機器人的 mineflayer 連線生命週期（連線、自動重連、手動斷線與重連），並把收到的訊息與事件寫進 `MessageLog`；也記錄 HUD 狀態、最後打開的告示牌編輯器與商人報價 |
 | `src/hud.ts` | 從原始封包追蹤計分板、隊伍、boss bar、Tab header／footer，並照客戶端的方式組出側邊欄。不依賴 bot，單元測試在 `src/test/hud.test.ts` |
 | `src/message-log.ts` | 有容量上限的訊息紀錄：id 游標查詢、`waitFor` |
@@ -164,6 +166,19 @@ Docker 映像檔的注意事項：
 斷線後，從 `--reconnect-delay` 開始指數退避，最長 60 秒，另外加上隨機延遲；spawn 成功後歸零。不用固定間隔是因為 Paper 預設同一個 IP 的兩次連線至少要隔 4 秒，而且每次被拒的連線都會重新計時，多個機器人從同一台機器連線時，固定間隔可能永遠連不進去。
 
 `bot.quit` 要等 mineflayer 的內部插件載入後才會存在，所以斷線時一律透過 `endBot()`，在還沒載入時改用 `bot._client.end`。
+
+## 修正上游問題的 patch
+
+`src/patches.ts` 列出可選用的 patch，用來修正 mineflayer 上游已修好、但還沒發佈的問題；config.conf 的 `patches`（或 `--patches`）決定要套用哪些。每個 patch 是 mineflayer 某個內部 plugin 修正後的複本，放在 `patches/<名稱>/`，透過 `createBot` 的 `plugins` 選項傳入，取代同名的內部 plugin。不會修改 node_modules。
+
+- patch 記錄了它從哪個 mineflayer 版本複製而來，只對那個版本生效；版本不同時會略過並警告，因為複本會蓋掉新版的其他改動。
+- `src/test/patches.test.ts` 會比對複本和已安裝的原始檔，預定改動以外有任何不同就失敗，所以升級相依套件時就能知道 patch 還適不適用。
+- 新增 patch：把 plugin 複製到 `patches/<名稱>/`，相對路徑的 `require` 改成 `mineflayer/lib/...`，套用上游的修正；再加進 `src/patches.ts` 的 `PATCHES`、`deploy/setup.sh` 的 `PATCH_NAMES`／`PATCH_INFO`、`deploy/setup.ps1` 的 `$PatchList`、設定範例與 DEPLOY.md，並補上測試。
+- mineflayer 發佈包含修正的版本後，就移除對應的 patch。
+
+| patch | 檔案 | 上游 |
+|---|---|---|
+| `tick-end` | `patches/mineflayer-tick-end/physics.cjs`（mineflayer 4.39.0 的 `lib/plugins/physics.js`） | [mineflayer#4137](https://github.com/PrismarineJS/mineflayer/pull/4137)；問題回報 [mineflayer#4189](https://github.com/PrismarineJS/mineflayer/issues/4189) |
 
 ## 新增工具
 

@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { parseConfig, type AppConfig } from './config.js';
+import { loadPatchPlugins } from './patches.js';
 import { Logger } from './logger.js';
 import { BotRegistry } from './bot-registry.js';
 import { registerTools } from './tools.js';
@@ -34,6 +35,7 @@ async function main(): Promise<void> {
       maxMessages: config.maxMessages,
       reconnectDelayMs: config.reconnectDelayMs,
       idleTimeoutMs: config.idleTimeoutMs,
+      plugins: loadPatchPlugins(config.patches, logger),
     },
     logger,
   );

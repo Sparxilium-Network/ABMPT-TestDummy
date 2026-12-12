@@ -14,7 +14,7 @@ ABMPT-TestDummy 本身以 GNU Affero General Public License v3.0 或更新版本
 
 ## Mineflayer 與 PrismarineJS
 
-機器人的功能建立在 [PrismarineJS](https://github.com/PrismarineJS) 的 [mineflayer](https://github.com/PrismarineJS/mineflayer)、minecraft-protocol、prismarine-chat、prismarine-nbt、prismarine-item、minecraft-data、vec3 等套件上，這些套件大多以 MIT 授權。本專案只透過 npm 使用它們，沒有複製或修改它們的原始碼。
+機器人的功能建立在 [PrismarineJS](https://github.com/PrismarineJS) 的 [mineflayer](https://github.com/PrismarineJS/mineflayer)、minecraft-protocol、prismarine-chat、prismarine-nbt、prismarine-item、minecraft-data、vec3 等套件上，這些套件大多以 MIT 授權。本專案透過 npm 使用它們。唯一的例外是 `patches/mineflayer-tick-end/physics.cjs`：它是 mineflayer 4.39.0 的 `lib/plugins/physics.js` 套用上游修正 [mineflayer#4137](https://github.com/PrismarineJS/mineflayer/pull/4137) 後的複本，用來修正還沒發佈的問題，檔案開頭保留了 mineflayer 的 MIT 授權聲明（Copyright (c) 2015 Andrew Kelley）。除此之外沒有複製或修改它們的原始碼。
 
 `minecraft-data` 收錄了從 Minecraft 遊戲本身整理出來的協定與遊戲資料。套件本身以 MIT 授權，但遊戲資料的權利仍屬於 Mojang Studios。
 

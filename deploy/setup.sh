@@ -42,7 +42,7 @@ fi
 CONFIG=config/config.conf
 CONFIG_EXAMPLE=config/config.conf.example
 # config.conf format version written by this script; must match CONFIG_VERSION in src/config.ts
-CONFIG_VERSION=1
+CONFIG_VERSION=2
 TOKEN=secrets/token
 ENV_FILE=.env
 
@@ -238,8 +238,10 @@ if [ -d "$CONFIG" ]; then
   rm -rf -- "$CONFIG"
   warn "Removed $CONFIG: it was a directory created by docker compose, not a file"
 fi
+config_created=
 if [ ! -f "$CONFIG" ]; then
   install -m 644 "$CONFIG_EXAMPLE" "$CONFIG"
+  config_created=1
   ok "Created $CONFIG from $CONFIG_EXAMPLE"
 fi
 config_version=$(sed -n 's/^config\.version=//p' "$CONFIG" | tr -d '[:space:]')
@@ -254,7 +256,10 @@ if [ "$config_version" -gt "$CONFIG_VERSION" ]; then
 fi
 while [ "$config_version" -lt "$CONFIG_VERSION" ]; do
   case $config_version in
-    # 1) ... edit the existing file for settings added or renamed in version 2 ... ;;
+    1) grep -q '^patches=' "$CONFIG" || printf '\n%s\n%s\n%s\n' \
+         '# Patches for upstream bugs, comma separated; empty or none = no patches (pure defaults).' \
+         '#   tick-end  send tick_end after every client tick (mineflayer#4137); 26.3+ servers kick bots without it.' \
+         'patches=' >> "$CONFIG" ;;
     *) fail "No upgrade step from config.version=$config_version." ;;
   esac
   config_version=$((config_version + 1))
@@ -395,7 +400,7 @@ fi
 # ---- token ---------------------------------------------------------------------------
 new_token=
 if [ "$MODE" = setup ]; then
-  bold "1/3  Token for AI clients"
+  bold "1/4  Token for AI clients"
   if [ -s "$TOKEN" ] && ! ask_yes "A token already exists. Regenerate it?" N "Every AI client must switch to the new token."; then
     ok "Keeping the existing $TOKEN"
   else
@@ -408,7 +413,7 @@ fi
 
 # ---- address and port -----------------------------------------------------------------
 if [ "$MODE" = setup ]; then
-  bold "2/3  Address and port"
+  bold "2/4  Address and port"
   old_bind=$(get_env TESTDUMMY_BIND_IP)
   old_port=$(get_env TESTDUMMY_PORT)
   BIND=$(ask_bind "$BIND")
@@ -425,8 +430,42 @@ else
   [ -n "$(get_env TESTDUMMY_PORT)" ] || { set_env TESTDUMMY_PORT "$PORT"; ok "Wrote TESTDUMMY_PORT=$PORT to $ENV_FILE"; }
 fi
 
+# ---- patches -------------------------------------------------------------------------
+# Keep in sync with PATCHES in src/patches.ts.
+PATCH_NAMES=(tick-end)
+PATCH_INFO=("Send tick_end after every client tick (mineflayer#4137). 26.3+ servers kick bots without it; harmless on older servers.")
+# get_conf KEY -> value in config.conf (empty when missing)
+get_conf() { sed -n "s/^$1=//p" "$CONFIG" | tail -n 1 | tr -d '\r[:space:]'; }
+if [ "$MODE" = setup ]; then
+  bold "3/4  Patches for upstream bugs"
+  cur=$(get_conf patches)
+  [ "$cur" = none ] && cur=
+  def=none
+  { [ -n "$cur" ] || [ -n "$config_created" ]; } && def=pick
+  text="Optional fixes for bugs in mineflayer that are not in a release yet. Each one only applies to the
+mineflayer version it was made for. Currently enabled: ${cur:-none}"
+  choice=$(choose "Patches" "$text" "$def" \
+    none "Pure defaults: no patches" \
+    pick "Choose which patches to enable")
+  new=
+  if [ "$choice" = pick ]; then
+    for i in "${!PATCH_NAMES[@]}"; do
+      name=${PATCH_NAMES[$i]}
+      d=N
+      { [ -z "$cur" ] || [[ ",$cur," == *",$name,"* ]]; } && d=Y
+      if ask_yes "Enable $name?" "$d" "${PATCH_INFO[$i]}"; then new=${new:+$new,}$name; fi
+    done
+  fi
+  if grep -q '^patches=' "$CONFIG"; then
+    sed -i "s/^patches=.*/patches=$new/" "$CONFIG"
+  else
+    printf 'patches=%s\n' "$new" >> "$CONFIG"
+  fi
+  ok "Patches: ${new:-none}"
+fi
+
 # ---- ownership and permissions ---------------------------------------------------------
-if [ "$MODE" = setup ]; then bold "3/3  Ownership and permissions (container user uid $SERVICE_UID)"; else bold "Ownership and permissions (container user uid $SERVICE_UID)"; fi
+if [ "$MODE" = setup ]; then bold "4/4  Ownership and permissions (container user uid $SERVICE_UID)"; else bold "Ownership and permissions (container user uid $SERVICE_UID)"; fi
 chown -R "$SERVICE_UID:$SERVICE_UID" secrets
 chmod 700 secrets
 chmod 400 "$TOKEN"

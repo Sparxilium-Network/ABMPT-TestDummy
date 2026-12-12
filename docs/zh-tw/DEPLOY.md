@@ -1,6 +1,6 @@
 # 部署與維運
 
-> 最後修改：2026-12-12 ｜ 基於 commit：`e04e40b`
+> 最後修改：2026-12-13 ｜ 基於 commit：`95099f6`
 
 [English](../DEPLOY.md) | 繁體中文
 
@@ -40,10 +40,11 @@ sudo ./setup.sh               # Windows：.\setup.ps1
 1. 建立 `config/config.conf`（從範例複製；已存在就沿用），舊格式會升級到目前的 `config.version`。
 2. 產生 `secrets/token`（隨機 32 位元組，hex）。
 3. 詢問綁定位址（預設 `0.0.0.0`，即所有介面；也可以選這台主機的某個 IP，或 `127.0.0.1` 只給本機用）與埠號（預設 `3400`），寫進 `.env`。埠號已被其他容器或程式占用時會要求換一個。
-4. Linux／macOS：把 `secrets/` 的擁有者設成 uid 10001，token 權限設成 400。
-5. 確認埠號沒有被占用，再執行 `docker compose up -d --build --force-recreate`，等到 `/health` 回應為止。
-6. 顯示埠號、綁定位址與 MCP 網址（`upgrade` 也會顯示）。
-7. 顯示 token（**只顯示這一次**）和用戶端設定範例。
+4. 詢問要維持純預設，還是啟用哪些修正上游問題的 patch（見下方的 `patches`），寫進 `config.conf`。新安裝時預設建議啟用。
+5. Linux／macOS：把 `secrets/` 的擁有者設成 uid 10001，token 權限設成 400。
+6. 確認埠號沒有被占用，再執行 `docker compose up -d --build --force-recreate`，等到 `/health` 回應為止。
+7. 顯示埠號、綁定位址與 MCP 網址（`upgrade` 也會顯示）。
+8. 顯示 token（**只顯示這一次**）和用戶端設定範例。
 
 `setup.sh` 在終端機中用 [gum](https://github.com/charmbracelet/gum) 顯示選單（方向鍵移動、Enter 確認、Ctrl+C 取消），做法與 ABMPT 相同。沒有 gum 時會先安裝（只限 Linux）：系統套件庫有就用 apt 安裝；沒有時詢問要加入 Charm 的 APT 套件庫（repo.charm.sh，有簽章），或從 GitHub 下載固定版本並比對 SHA-256。設定環境變數 `TESTDUMMY_SETUP_PLAIN=1`、gum 無法安裝，或不在終端機中執行時，改用純文字輸入。`setup.ps1` 一律用文字輸入。
 
@@ -54,7 +55,7 @@ sudo ./setup.sh               # Windows：.\setup.ps1
 | 選項 | 動作 |
 |---|---|
 | 1) 升級（預設） | 保留所有設定與 token，修正權限，重新建置並重啟服務 |
-| 2) 設定 | 可以選擇重新產生 token（所有 AI 用戶端都要改用新的 token） |
+| 2) 設定 | 重新詢問所有問題：是否重新產生 token（所有 AI 用戶端都要改用新的 token）、位址與埠號、patch |
 
 ## 設定
 
@@ -62,12 +63,21 @@ sudo ./setup.sh               # Windows：.\setup.ps1
 
 | 設定 | 預設值 | 說明 |
 |---|---|---|
-| `config.version` | `1` | 檔案格式版本，由 setup 管理，不要手動修改 |
+| `config.version` | `2` | 檔案格式版本，由 setup 管理，不要手動修改 |
 | `idle-timeout` | `30` | 機器人超過幾分鐘沒有被任何工具操作，就自動離線並刪除；`0` 為不回收 |
 | `max-bots` | `10` | 同時存在的機器人上限（1–100） |
 | `max-messages` | `500` | 每個機器人保留的訊息筆數 |
 | `reconnect-delay` | `3000` | 斷線後第一次重連的等待時間（毫秒），之後以指數退避增加，最長 60 秒 |
 | `log-level` | `info` | `debug`／`info`／`warn`／`error` |
+| `patches` | 空白 | 修正上游問題的 patch，以逗號分隔；空白或 `none` 表示不套用（純預設）。見下表 |
+
+patch（`patches`）：
+
+| patch | 作用 |
+|---|---|
+| `tick-end` | 像 1.21.2 以後的原版客戶端一樣，每個 client tick 結束時送出 `tick_end`（[mineflayer#4137](https://github.com/PrismarineJS/mineflayer/pull/4137)，已合併但還沒發佈）。沒有它的話，26.3 以上的伺服器會在 bot 進入約 1.5 秒後把它踢掉（`Invalid move player packet received`）。對舊版伺服器沒有影響 |
+
+patch 只對製作它的 mineflayer 版本生效。版本不同時服務會略過它並在 log 警告，因為新版可能已經包含這個修正。服務啟動時 log 會列出啟用了哪些 patch。
 
 設定名稱打錯時，服務會拒絕啟動並在 log 中指出是哪一行，避免錯誤的設定被默默忽略；setup 會偵測到容器一直重啟，並顯示 log。
 

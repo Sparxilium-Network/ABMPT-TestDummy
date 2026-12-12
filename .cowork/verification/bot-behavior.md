@@ -80,3 +80,5 @@
 - 被踢的是 bot 原地不動時約每秒送一次的位置封包；生成時的 `position_look` 和第一包 `position` 都有被接受。封包座標正常，沒有 NaN 或超出範圍的值；把 `onGround` 強制改成 false 也一樣被踢。
 - 使用者判斷是 mineflayer 的已知問題（有相關討論），所以沒有再往下查。結論：目前 bot 無法停留在 26.3 伺服器，要等 mineflayer 或 Via 上游修正。
 - 測試實例 `testdummy-263` 已停止。
+- 原因（mineflayer#4189）：26.3 起伺服器每個 client tick 只接受一個位置封包，收到 `client_tick_end` 才重置；mineflayer 4.39.0 不送 `tick_end`。上游 master 已修（#4137），npm 還沒發佈。
+- 加上 `tick-end` patch 後實測（經 BotRegistry 整個流程）：26.3 上 bot 停留 12 秒以上沒被踢、可走路、跳躍、送指令；不開 patch 約 1.3 秒被踢。26.2（bettergui-vl）開 patch 也正常。Docker 建置與 image 內載入 patch 也確認過。

@@ -21,3 +21,9 @@
 - 連線失敗不寫入訊息紀錄（只寫 stderr），避免伺服器沒開時重連迴圈洗掉真正的訊息。
 - 文件語言（2026-12-12 使用者指示）：README 與 docs 以英文為主，繁體中文版放在 `docs/zh-tw/` 同名檔案（中文 README 為 `docs/zh-tw/README.md`），兩份互相連結、一起更新。README 開頭比照 ABMPT-AdvancedDummy：置中的專案圖示（`assets/ABMPT-TestDummy.png`，使用者提供）、標題與語言切換。`setup.ps1` 是中文，所以指向中文的 CLIENT-SETUP；`setup.sh` 是英文，指向英文版。測試插件 `test-plugin/click-probe/README.md` 仍為中文（只供開發驗證）。
 - README 警告比照 ABMPT，定位為類似 XAMPP 的開發用工具（2026-12-10 使用者指示）。MCP 伺服器回報的名稱與 title 為 `ABMPT-TestDummy`。
+
+## 修正上游問題的 patch（2026-12-13）
+
+- 使用者指示：先只做 `tick-end` 一個 patch；setup 要詢問要啟用哪些 patch，或維持純預設。
+- 做法：不改 node_modules。patch 是 mineflayer 內部 plugin 修正後的複本（`patches/<名稱>/`），用 `createBot` 的 `plugins` 選項取代同名 plugin；只對製作它的 mineflayer 版本生效，版本不同就略過並警告。config.conf 的 `patches` 設定（config.version 升到 2）。新安裝時 setup 預設建議啟用，舊安裝升級後維持不套用。
+- `tick-end`：mineflayer 4.39.0 的 `physics.js` 加上 mineflayer#4137（每個 client tick 結束送 `tick_end`）。等 mineflayer 發佈包含 #4137 的版本後移除。

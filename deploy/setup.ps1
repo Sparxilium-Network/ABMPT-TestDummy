@@ -27,7 +27,7 @@ $Service = 'testdummy'
 $Config = 'config/config.conf'
 $ConfigExample = 'config/config.conf.example'
 # 本腳本寫出的 config.conf 格式版本；與 src/config.ts 的 CONFIG_VERSION 相同
-$ConfigVersion = 1
+$ConfigVersion = 2
 $Token = 'secrets/token'
 $EnvFile = '.env'
 $DefaultPort = 3400   # .env 的 TESTDUMMY_PORT；容器內固定監聽 3400
@@ -148,8 +148,10 @@ if (Test-Path -LiteralPath $Config -PathType Container) {
     Remove-Item -LiteralPath $Config
     Write-Warn "已移除 $Config：它是 docker compose 建立的目錄，不是檔案"
 }
+$configCreated = $false
 if (-not (Test-Path -LiteralPath $Config)) {
     Write-Lf $Config (Get-Content -LiteralPath $ConfigExample -Encoding UTF8)
+    $configCreated = $true
     Write-Ok "從 $ConfigExample 建立 $Config"
 }
 $lines = @(Get-Content -LiteralPath $Config -Encoding UTF8)
@@ -166,7 +168,12 @@ $current = [int]$current
 if ($current -gt $ConfigVersion) { Stop-Setup "$Config 是第 $current 版，比本腳本認得的版本（$ConfigVersion）新。請先 git pull。" }
 while ($current -lt $ConfigVersion) {
     switch ($current) {
-        # 1 { ... 第 2 版增加或改名的設定，直接修改既有檔案 ... }
+        1 {
+            $lines = @(Get-Content -LiteralPath $Config -Encoding UTF8)
+            if (-not ($lines | Where-Object { $_ -match '^patches=' })) {
+                Write-Lf $Config ($lines + @('', '# 修正上游問題的 patch，以逗號分隔；留空或 none = 不套用（純預設）。', '#   tick-end  每個 client tick 結束時送出 tick_end（mineflayer#4137）。26.3 以上的伺服器沒有它會把 bot 踢掉。', 'patches='))
+            }
+        }
         default { Stop-Setup "沒有從 config.version=$current 升級的步驟。" }
     }
     $current++
@@ -220,7 +227,7 @@ else {
 $newToken = $null
 $started = $false
 if ($Mode -eq 'setup') {
-    Write-Bold '1/2  AI 連線用的 token'
+    Write-Bold '1/3  AI 連線用的 token'
     if ($hasToken -and -not (Test-Yes 'token 已存在。要重新產生嗎？（所有 AI 用戶端都要改用新的 token）' 'N')) {
         Write-Ok "保留既有的 $Token"
     }
@@ -245,7 +252,7 @@ if ($Mode -eq 'setup') {
 
 # ---- 埠號 ---------------------------------------------------------------------------
 if ($Mode -eq 'setup') {
-    Write-Bold '2/2  位址與埠號'
+    Write-Bold '2/3  位址與埠號'
     $oldBind = Get-EnvValue 'TESTDUMMY_BIND_IP'
     $oldPort = Get-EnvValue 'TESTDUMMY_PORT'
     $ips = Get-HostIPs
@@ -285,6 +292,48 @@ if ($Mode -eq 'setup') {
 else {
     if (-not (Get-EnvValue 'TESTDUMMY_BIND_IP')) { Set-EnvValue 'TESTDUMMY_BIND_IP' $Bind; Write-Ok "在 $EnvFile 寫入 TESTDUMMY_BIND_IP=$Bind" }
     if (-not (Get-EnvValue 'TESTDUMMY_PORT')) { Set-EnvValue 'TESTDUMMY_PORT' $Port; Write-Ok "在 $EnvFile 寫入 TESTDUMMY_PORT=$Port" }
+}
+
+# ---- patch --------------------------------------------------------------------------
+# 與 src/patches.ts 的 PATCHES 保持一致
+$PatchList = @(
+    @{ Name = 'tick-end'; Info = '每個 client tick 結束時送出 tick_end（mineflayer#4137）。26.3 以上的伺服器沒有它會把 bot 踢掉；對舊版伺服器沒有影響。' }
+)
+if ($Mode -eq 'setup') {
+    Write-Bold '3/3  修正上游問題的 patch'
+    $patchLine = @(Get-Content -LiteralPath $Config -Encoding UTF8) | Where-Object { $_ -match '^patches=' } | Select-Object -Last 1
+    $cur = if ($patchLine) { ($patchLine -replace '^patches=', '').Trim() } else { '' }
+    if ($cur -eq 'none') { $cur = '' }
+    $curList = @($cur -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    Write-Host '  mineflayer 還沒發佈修正的問題，可以用 patch 先修好。每個 patch 只對製作它的 mineflayer 版本生效。'
+    Write-Host "  目前啟用：$(if ($cur) { $cur } else { '無' })"
+    Write-Host '    1) 純預設：不套用任何 patch'
+    Write-Host '    2) 選擇要啟用的 patch'
+    $def = if ($cur -or $configCreated) { '2' } else { '1' }
+    while ($true) {
+        $answer = Read-Host "  選擇 [$def]"
+        if (-not $answer) { $answer = $def }
+        if ($answer -in @('1', '2')) { break }
+        Write-Warn '請輸入 1 或 2。'
+    }
+    $selected = @()
+    if ($answer -eq '2') {
+        foreach ($p in $PatchList) {
+            Write-Host "  $($p.Name)：$($p.Info)"
+            $d = if ((-not $cur) -or ($curList -contains $p.Name)) { 'Y' } else { 'N' }
+            if (Test-Yes "啟用 $($p.Name)？" $d) { $selected += $p.Name }
+        }
+    }
+    $newPatches = $selected -join ','
+    $lines = @(Get-Content -LiteralPath $Config -Encoding UTF8)
+    if ($lines | Where-Object { $_ -match '^patches=' }) {
+        $lines = $lines | ForEach-Object { if ($_ -match '^patches=') { "patches=$newPatches" } else { $_ } }
+    }
+    else {
+        $lines = $lines + @("patches=$newPatches")
+    }
+    Write-Lf $Config $lines
+    Write-Ok "patch：$(if ($newPatches) { $newPatches } else { '無' })"
 }
 
 # ---- 啟動 ---------------------------------------------------------------------------

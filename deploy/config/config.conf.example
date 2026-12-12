@@ -3,7 +3,7 @@
 # 埠號與綁定位址在 docker-compose.yml 的 ports 設定。
 
 # 檔案格式版本。新版本增加或改名設定時，setup 會自動升級舊檔；請勿手動修改。
-config.version=1
+config.version=2
 
 # 機器人超過幾分鐘沒有被任何工具操作就自動離線並刪除（0 = 不回收）
 idle-timeout=30
@@ -19,3 +19,8 @@ reconnect-delay=3000
 
 # log 等級：debug / info / warn / error
 log-level=info
+
+# 修正上游問題的 patch，以逗號分隔；留空或 none = 不套用（純預設）。可用的 patch：
+#   tick-end  每個 client tick 結束時送出 tick_end（mineflayer#4137）。26.3 以上的伺服器沒有它會把 bot 踢掉。
+# patch 只對製作它的 mineflayer 版本生效；版本不同時會略過，並在 log 警告。
+patches=

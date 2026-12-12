@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { parsePatches, type PatchName } from './patches.js';
 
 export interface AppConfig {
   /** Address the HTTP service listens on. */
@@ -13,10 +14,12 @@ export interface AppConfig {
   maxMessages: number;
   reconnectDelayMs: number;
   logLevel: 'debug' | 'info' | 'warn' | 'error';
+  /** Optional upstream fixes to apply (src/patches.ts). */
+  patches: PatchName[];
 }
 
 /** Format version of config.conf this build understands (deploy/setup.sh upgrades older files). */
-export const CONFIG_VERSION = 1;
+export const CONFIG_VERSION = 2;
 const MIN_TOKEN_LENGTH = 16;
 
 /** Settings that may appear in config.conf, with their defaults. CLI options of the same name override them. */
@@ -26,6 +29,7 @@ const SETTINGS = {
   'max-messages': '500',
   'reconnect-delay': '3000',
   'log-level': 'info',
+  patches: '',
 } as const;
 type Setting = keyof typeof SETTINGS;
 
@@ -49,6 +53,7 @@ export function parseConfig(argv: string[], sources: Sources = {}): AppConfig {
       'max-messages': { type: 'string' },
       'reconnect-delay': { type: 'string' },
       'log-level': { type: 'string' },
+      patches: { type: 'string' },
     },
     strict: true,
     allowPositionals: false,
@@ -72,6 +77,7 @@ export function parseConfig(argv: string[], sources: Sources = {}): AppConfig {
     maxMessages: toInt(get('max-messages'), 'max-messages', 10, 100_000),
     reconnectDelayMs: toInt(get('reconnect-delay'), 'reconnect-delay', 0, 600_000),
     logLevel,
+    patches: parsePatches(get('patches')),
   };
 }
 

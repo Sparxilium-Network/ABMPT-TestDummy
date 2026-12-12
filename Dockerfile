@@ -13,6 +13,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY tsconfig.json ./
 COPY src ./src
+# 修正上游問題的 patch（src/patches.ts），測試會比對 node_modules 裡的原始檔
+COPY patches ./patches
 RUN npm run build && npm test
 
 # ---- 執行階段：只有正式相依與編譯結果 ----
@@ -27,6 +29,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --from=build /app/dist ./dist
 RUN rm -rf ./dist/test
+# config.conf 的 patches 設定啟用時載入
+COPY patches ./patches
 # 映像檔會一併散布 node_modules，所以授權與聲明檔也要放進去
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY licenses ./licenses
