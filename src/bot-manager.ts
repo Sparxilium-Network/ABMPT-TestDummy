@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { createRequire } from 'node:module';
 import mineflayer from 'mineflayer';
 import type { Bot } from 'mineflayer';
 import type { Logger } from './logger.js';
@@ -7,6 +8,10 @@ import { toComponentJson, toPlainText } from './text.js';
 import { HudTracker } from './hud.js';
 
 const MAX_RECONNECT_DELAY_MS = 60_000;
+
+const itemLoader = createRequire(import.meta.url)('prismarine-item') as (registry: unknown) => {
+  fromNotch(slot: unknown): unknown;
+};
 
 export type BotState = 'connecting' | 'online' | 'offline';
 
@@ -155,6 +160,18 @@ export class BotManager {
       if (!packet.location) return;
       const { x, y, z } = packet.location;
       this._signEditor = { x, y, z, front: packet.isFrontText ?? true, at: Date.now() };
+    });
+
+    // 1.21.2+ servers set the cursor item with set_cursor_item, which mineflayer ignores, so a
+    // cancelled pickup in a plugin GUI would leave the item on the bot's cursor until the next
+    // full window sync.
+    bot._client.on('set_cursor_item', (packet: { contents?: unknown }) => {
+      try {
+        const window = (bot.currentWindow ?? bot.inventory) as unknown as { selectedItem: unknown };
+        window.selectedItem = itemLoader(bot.registry).fromNotch(packet.contents);
+      } catch (err) {
+        this.logger.warn(`Could not track the cursor item: ${(err as Error).message}`);
+      }
     });
 
     this._offers = null;

@@ -1,6 +1,6 @@
 # 開發說明
 
-> 最後修改：2026-12-12 ｜ 基於 commit：`e04e40b`
+> 最後修改：2026-12-13 ｜ 基於 commit：`c31e1e4`
 
 [English](../PROJECT-DEV.md) | 繁體中文
 
@@ -64,8 +64,9 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 | `src/message-log.ts` | 有容量上限的訊息紀錄：id 游標查詢、`waitFor` |
 | `src/text.ts` | 把 JSON 字串、chat component、NBT component 轉成純文字或 JSON，並去掉 `§` 色碼；`toTagged` 轉成帶標記的文字 |
 | `src/payload.ts` | 點擊事件上保存原始 custom payload NBT 的屬性名稱（`text.ts` 寫入、`click.ts` 讀取） |
-| `test-plugin/click-probe/` | 驗證 `click-chat` 用的測試插件（Paper callback 與 custom 點擊），見其 README；不隨服務發布 |
+| `test-plugin/click-probe/` | 驗證 `click-chat`（Paper callback 與 custom 點擊）與 `click-window`（記錄伺服器看到的每次背包點擊與拖曳）用的測試插件，見其 README；不隨服務發布 |
 | `src/click.ts` | 從 chat component 找出按鈕（點擊、懸停、`insertion`，含繼承），並產生按鈕說明。純函式，單元測試在 `src/test/click.test.ts` |
+| `src/window-click.ts` | `click-window` 的點擊方式：對應到原版 container_click 的 mode 與 button（純函式，單元測試在 `src/test/window-click.test.ts`），並送出 mineflayer 沒實作的點擊（副手、雙擊、拖曳），用不可能的 stateId 讓伺服器送回完整視窗 |
 | `src/format.ts` | `format: "tagged"` 的轉換：把 chat component（含翻譯、`§` 色碼）轉成類似 MiniMessage 的標記。純函式，不依賴 bot，單元測試在 `src/test/format.test.ts` |
 | `src/tool-kit.ts` | 工具共用的參數 schema 與輔助函式：回傳格式、訊息收集、物品與視窗描述、Minecraft 角度換算、觸及距離檢查 |
 | `src/tools.ts` | `registerTools`：機器人管理、狀態、聊天、聊天按鈕、背包與 GUI、連線，並呼叫下列各檔的註冊函式 |
@@ -173,5 +174,6 @@ Docker 映像檔的注意事項：
 - 錯誤用 `fail()` 回傳，讓用戶端收到 `isError: true`。
 - 會引發伺服器回應的操作，先記下 `log.lastId` 當游標，回傳之後收到的訊息。
 - 機器人不會走路，需要移動的操作讓使用者先用 `tp`；要對方塊或實體動作時，先用 `checkReach` 檢查真人玩家的觸及距離。
+- mineflayer 不處理 `set_cursor_item`（1.21.2 以後），所以 `bot-manager.ts` 自己更新游標物品；否則被插件 GUI 取消的拿取，物品會一直留在 bot 的游標上。
 - 判斷結果要以伺服器送回的資料為準。mineflayer 有些操作會先改本地狀態（例如挖完方塊就把本地方塊設成空氣），伺服器拒絕時不一定會再送更新，`dig-block` 因此改看 `block_change` 封包。
 - 完成後同步更新 [MCP-TOOLS.md](MCP-TOOLS.md)。

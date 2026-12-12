@@ -1,6 +1,6 @@
 # Development guide
 
-> Last modified: 2026-12-12 | Base commit: `e04e40b`
+> Last modified: 2026-12-13 | Base commit: `c31e1e4`
 
 English | [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -43,7 +43,7 @@ AI client ──HTTP (Streamable HTTP, JSON-RPC)──► McpServer (@modelconte
 | `scripts/smoke.mjs` | End-to-end MCP smoke test: connects over HTTP to a running service (token from `ABMPT_TESTDUMMY_TOKEN`) and calls the tools in the `CALLS` environment variable in order |
 | `deploy/` | Deployment: `docker-compose.yml`, `setup.sh` (Linux/macOS), `setup.ps1` (Windows), `config/config.conf.example`. The `config/config.conf`, `secrets/token` and `.env` that setup creates are kept out of git and out of the build context (`.dockerignore`). See [DEPLOY.md](DEPLOY.md) |
 | `assets/` | Project icon used by the README |
-| `test-plugin/click-probe/` | Test plugin for checking `click-chat` (Paper callbacks and custom clicks); see its README. Not shipped with the service |
+| `test-plugin/click-probe/` | Test plugin for checking `click-chat` (Paper callbacks and custom clicks) and `click-window` (logs every inventory click and drag as the server sees it); see its README. Not shipped with the service |
 | `.gitattributes` | Forces LF line endings for `*.sh`, `deploy/docker-compose.yml` and `deploy/config/*.example` |
 | `Dockerfile`, `.dockerignore` | Docker image: the build stage compiles and runs the unit tests; the runtime stage holds only production dependencies and `dist/` |
 | `scripts/licenses.mjs` | Generates the third-party license list from `package-lock.json` and checks the license allow list |
@@ -66,6 +66,7 @@ AI client ──HTTP (Streamable HTTP, JSON-RPC)──► McpServer (@modelconte
 | `src/text.ts` | Turns JSON strings, chat components and NBT components into plain text or JSON and strips `§` codes; `toTagged` produces tagged text |
 | `src/payload.ts` | Name of the property on click events that keeps the raw custom payload NBT (written by `text.ts`, read by `click.ts`) |
 | `src/click.ts` | Finds buttons in a chat component (click, hover, `insertion`, including inherited ones) and describes them. Pure functions; unit tests in `src/test/click.test.ts` |
+| `src/window-click.ts` | `click-window` click types: maps each to the vanilla container_click mode and button (pure, unit tests in `src/test/window-click.test.ts`), and sends the clicks mineflayer does not implement (off hand, double click, drag) with an impossible stateId so the server sends the full window back |
 | `src/format.ts` | The `format: "tagged"` conversion: turns a chat component (including translations and `§` codes) into MiniMessage-like tags. Pure functions that do not depend on the bot; unit tests in `src/test/format.test.ts` |
 | `src/tool-kit.ts` | Parameter schemas and helpers shared by tools: result formatting, message collection, item and window descriptions, Minecraft angle conversion, reach checks |
 | `src/tools.ts` | `registerTools`: bot management, status, chat, chat buttons, inventory and GUI, connection; calls the registration functions of the files below |
@@ -173,5 +174,6 @@ Put it in the matching `src/tools*.ts` and call `server.registerTool` in that fi
 - Return errors with `fail()` so the client gets `isError: true`.
 - For actions that trigger a server reply, record `log.lastId` first as a cursor and return the messages received after it.
 - Bots do not walk; for actions that need movement, have the user `tp` first. Before acting on a block or entity, check a real player's reach with `checkReach`.
+- mineflayer ignores `set_cursor_item` (1.21.2+), so `bot-manager.ts` applies it to the cursor item itself; otherwise a pickup that a plugin GUI cancelled would stay on the bot's cursor.
 - Judge results by what the server sends back. Some mineflayer actions change local state first (for example, after digging, the local block is set to air), and the server does not always send an update when it refuses, so `dig-block` watches the `block_change` packet instead.
 - When done, update [MCP-TOOLS.md](MCP-TOOLS.md) as well.

@@ -11,6 +11,9 @@ import {
   botSchema, compile, describeItem, describeWindow, entryLine, fail, formatEntries, formatSchema, ignoreCaseSchema,
   json, matchSchema, ok, round, sleep, textOptions, toMinecraftAngles, typesSchema, withTimeout,
 } from './tool-kit.js';
+import {
+  CLICK_ACTIONS, DRAG_BUTTONS, OUTSIDE, clickPacket, dragPackets, needsCreative, sendRawClicks, type ClickAction,
+} from './window-click.js';
 import { registerHudTools } from './tools-hud.js';
 import { registerItemTools } from './tools-items.js';
 import { registerWorldTools } from './tools-world.js';
@@ -394,29 +397,81 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
     'click-window',
     {
       description:
-        'Click a slot in the currently open window (plugin GUI). Returns the window afterwards and any messages received.',
+        'Click a slot in the currently open window (plugin GUI) the way a player does. Returns the window afterwards ' +
+        'and any messages received. "click" picks the click type (plugin ClickType in brackets): left [LEFT], right ' +
+        '[RIGHT], shift-left, shift-right, middle [MIDDLE], number (key 1-9, with "hotbar") [NUMBER_KEY], offhand ' +
+        '(F) [SWAP_OFFHAND], drop (Q) [DROP], drop-stack (Ctrl+Q) [CONTROL_DROP], double [DOUBLE_CLICK], or drag ' +
+        'across "dragSlots". slot -999 clicks outside the window (drops the cursor item). A vanilla client sends ' +
+        'middle clicks only in creative mode, so they are refused in other modes unless force is true.',
       inputSchema: {
         bot: botSchema,
-        slot: z.number().int().min(0).max(200),
-        button: z.enum(['left', 'right']).optional().describe('Default left.'),
-        shift: z.boolean().optional().describe('Shift-click. Default false.'),
+        slot: z.number().int().min(-999).max(200).optional().describe('Slot to click; -999 is outside the window. Not used by drag.'),
+        click: z.enum([...CLICK_ACTIONS, 'drag']).optional().describe('Click type. Default left (or "button" + "shift").'),
+        button: z.enum(DRAG_BUTTONS).optional().describe('Older form: left/right/middle, combined with shift. For drag: which button drags (default left).'),
+        shift: z.boolean().optional().describe('Older form: shift-click with "button".'),
+        hotbar: z.number().int().min(1).max(9).optional().describe('For click "number": the number key 1-9.'),
+        dragSlots: z.array(z.number().int().min(0).max(200)).min(1).max(100).optional().describe('For click "drag": slots to drag across, in order.'),
+        force: z.boolean().optional().describe('Send creative-only clicks (middle) in other game modes too, which a real player cannot do. Default false.'),
         waitMs: z.number().int().min(0).max(10_000).optional().describe('Wait after the click. Default 500.'),
         format: formatSchema,
       },
     },
-    async ({ bot: botName, slot, button, shift, waitMs, format }) => {
+    async ({ bot: botName, slot, click, button, shift, hotbar, dragSlots, force, waitMs, format }) => {
       try {
         const { manager, log } = registry.get(botName);
         const bot = await manager.waitOnline();
         const w = bot.currentWindow;
         if (!w) throw new Error('No window is open.');
-        if (slot >= w.slots.length) throw new Error(`Slot ${slot} is out of range (window has ${w.slots.length} slots).`);
+        const action: ClickAction | 'drag' =
+          click ?? (button === 'middle' ? 'middle' : `${shift ? 'shift-' : ''}${button === 'right' ? 'right' : 'left'}`);
+        const dragButton = button ?? 'left';
+        if (needsCreative(action, dragButton) && bot.game.gameMode !== 'creative' && !force) {
+          throw new Error(
+            `A vanilla client sends this click only in creative mode (the bot is in ${bot.game.gameMode}). ` +
+              'Switch to creative, or pass force: true to send it anyway.',
+          );
+        }
+        const checkSlot = (s: number) => {
+          if (s !== OUTSIDE && (s < 0 || s >= w.slots.length)) {
+            throw new Error(`Slot ${s} is out of range (window has ${w.slots.length} slots).`);
+          }
+        };
         const cursor = log.lastId;
-        await bot.clickWindow(slot, button === 'right' ? 1 : 0, shift ? 1 : 0);
+        let done: string;
+        if (action === 'drag') {
+          if (!dragSlots) throw new Error('click "drag" needs dragSlots.');
+          dragSlots.forEach(checkSlot);
+          if (!(w as unknown as { selectedItem: unknown }).selectedItem) {
+            throw new Error('Nothing on the cursor to drag. Pick an item up first (left click).');
+          }
+          await sendRawClicks(bot, dragPackets(dragButton, dragSlots));
+          done = `Dragged (${dragButton}) across slots ${dragSlots.join(', ')}.`;
+        } else {
+          if (slot === undefined) throw new Error('slot is required.');
+          checkSlot(slot);
+          if (slot === OUTSIDE && !['left', 'right'].includes(action)) {
+            throw new Error('Outside the window (-999) only takes a left or right click.');
+          }
+          if (action === 'number' && hotbar === undefined) throw new Error('click "number" needs hotbar (1-9).');
+          const packet = clickPacket(action, slot, (hotbar ?? 1) - 1);
+          if (packet.mode <= 1) {
+            await bot.clickWindow(slot, packet.mouseButton, packet.mode);
+          } else if (action === 'double') {
+            // As the vanilla client: the first press picks up, a second press picks up again when the
+            // cursor is still empty (the first one was cancelled), and the release sends "pick up all".
+            await bot.clickWindow(slot, 0, 0);
+            await sleep(150); // let the server correct the cursor if it cancelled the pickup
+            if (!(w as unknown as { selectedItem: unknown }).selectedItem) await bot.clickWindow(slot, 0, 0);
+            await sendRawClicks(bot, [packet]);
+          } else {
+            await sendRawClicks(bot, [packet]);
+          }
+          done = `Clicked slot ${slot} (${action}${action === 'number' ? ` ${hotbar}` : ''}).`;
+        }
         await sleep(waitMs ?? 500);
         const { entries } = log.query({ sinceId: cursor, limit: 100 });
         return ok(
-          `Clicked slot ${slot}.\nwindow: ${JSON.stringify(describeWindow(bot, format), null, 2)}\nmessages:\n${formatEntries(entries, false, textOptions(bot, format))}`,
+          `${done}\nwindow: ${JSON.stringify(describeWindow(bot, format), null, 2)}\nmessages:\n${formatEntries(entries, false, textOptions(bot, format))}`,
         );
       } catch (e) {
         return fail(e);

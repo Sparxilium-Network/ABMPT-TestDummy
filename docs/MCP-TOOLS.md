@@ -1,6 +1,6 @@
 # MCP tool reference
 
-> Last modified: 2026-12-12 | Base commit: `e04e40b`
+> Last modified: 2026-12-13 | Base commit: `c31e1e4`
 
 English | [繁體中文](zh-tw/MCP-TOOLS.md)
 
@@ -146,8 +146,26 @@ Only messages still in the log can be clicked (the last 500 by default). Clients
 |---|---|---|
 | `list-inventory` | `format` | Lists inventory items: slot, item id, count, display name (the custom name if there is one), lore. |
 | `get-window` | `format` | Shows the open container or plugin GUI: title, number of container slots, items. Only the container's slots are listed, not the player inventory. |
-| `click-window` | `slot`, `button` (`left` / `right`, default left), `shift`, `waitMs` (default 500), `format` | Clicks a slot in the current window and returns the window contents and the messages received after the click. |
+| `click-window` | `slot`, `click` (default `left`), `hotbar`, `dragSlots`, `force`, `waitMs` (default 500), `format`; the older `button` (`left` / `right` / `middle`) + `shift` still work | Clicks a slot in the current window the way a player does and returns the window contents and the messages received after the click. See "Click types" below. |
 | `close-window` | — | Closes the current window. |
+
+### Click types (`click-window`)
+
+| `click` | Player action | Plugin sees (`ClickType`) |
+|---|---|---|
+| `left`, `right` | Left / right click | `LEFT`, `RIGHT` |
+| `shift-left`, `shift-right` | Shift + click | `SHIFT_LEFT`, `SHIFT_RIGHT` |
+| `middle` | Middle click | `MIDDLE` |
+| `number` + `hotbar` (1–9) | Number key over a slot (swap with that hotbar slot) | `NUMBER_KEY` (`getHotbarButton()` is `hotbar` − 1) |
+| `offhand` | F over a slot (swap with the off hand) | `SWAP_OFFHAND` |
+| `drop`, `drop-stack` | Q / Ctrl+Q over a slot | `DROP`, `CONTROL_DROP` |
+| `double` | Double click | `LEFT` (once or twice, as the vanilla client sends), then `DOUBLE_CLICK` |
+| `drag` + `dragSlots`, `button` (`left` / `right` / `middle`) | Drag the cursor item across slots | `InventoryDragEvent` (`EVEN` / `SINGLE`) |
+
+- `slot: -999` clicks outside the window with `left` or `right`, which drops the cursor item.
+- **Middle clicks are creative-only.** The vanilla client sends a middle click (and a middle drag) only in creative mode; in survival it sends nothing, so a real player can never trigger `MIDDLE`. The tool refuses these clicks in other game modes. `force: true` sends them anyway: the server does not check the game mode and fires `MIDDLE`, which is useful for testing whether a plugin blocks it.
+- `drag` needs an item on the cursor first (for example a `left` click on a stack).
+- `offhand`, `double`, `drag`, `number`, `drop`, `drop-stack` and `middle` are sent the way the vanilla client sends them; the server then sends the full window back, so the window and inventory the tools report match the server.
 
 ## Items and view
 

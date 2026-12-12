@@ -56,10 +56,19 @@
 - `use-item` 按住 2 秒吃麵包：飢餓值 0 → 5。
 - 修正：`interact-block` 對空氣方塊直接回傳錯誤，不送出封包。
 
+## GUI 點擊方式（2026-12-13，Folia 26.2 + Via，bot 以 26.1 連線，BetterGUI 10.7、ClickProbe 記錄伺服器端事件）
+
+- 使用者以真人客戶端在生存模式對 BetterGUI 測試選單按中鍵：沒有任何反應，與反組譯客戶端的結論一致。
+- bot 在生存模式 `force: true` 送中鍵：伺服器觸發 `MIDDLE`、BetterGUI 執行 MIDDLE 動作，證實伺服器不檢查遊戲模式。不加 `force` 時工具回錯誤。
+- BetterGUI 選單（點擊都被取消）：LEFT、RIGHT、SHIFT_LEFT、SHIFT_RIGHT、MIDDLE、SWAP_OFFHAND、DROP、CONTROL_DROP 都觸發對應動作。`NUMBER_KEY`（hotbar=2）與 `DOUBLE_CLICK` 在伺服器端有觸發（ClickProbe 記錄），但 BetterGUI 10.7（`use-modern-click-type: false`）沒有執行 `NUMBER_KEY`、`NUMBER_KEY_0`–`9` 或 `DOUBLE_CLICK` 的動作，也沒有走 DEFAULT，屬 BetterGUI 自身行為。
+- 普通箱子（不取消）：左鍵拿起 16 個泥土 → 左鍵拖過 4 格各 4 個（`InventoryDragEvent` EVEN）→ 數字鍵 3 換到快捷欄（HOTBAR_SWAP）→ Q 丟 1 個（DROP_ONE_SLOT）→ F 換到副手 → 雙擊收集（COLLECT_TO_CURSOR）→ 點視窗外丟出（DROP_ALL_CURSOR）。每一步視窗與背包內容都和伺服器一致。
+- 修正：mineflayer 不處理 `set_cursor_item`，插件取消拿取後 bot 的游標仍留著物品，雙擊因此少送一次左鍵。`bot-manager.ts` 改為自己套用這個封包。
+- 出生點保護內非 op 的 bot 打不開箱子，測試箱子要放在保護範圍外。
+
 ## 未驗證
 
 - 死亡後單獨的 `respawned` 事件（測試時死亡後 70 ms 就被踢）。
-- 需要先取得物品的 GUI 操作（例如商店購買後物品進背包）、shift-click、右鍵點擊。
+- 需要先取得物品的 GUI 操作（例如商店購買後物品進背包）。
 - `get-hud` 的 Tab header／footer（原版沒有指令可設定，目前只有單元測試）。
 - `use-item` 打開選單；`sneak`；插件商店的交易視窗。
 - NBT byte 欄位（例如 `bold`）在 json 裡是 `1`，不是 `true`；目前沒有轉換。

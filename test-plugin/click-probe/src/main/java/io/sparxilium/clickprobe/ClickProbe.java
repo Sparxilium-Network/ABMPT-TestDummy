@@ -11,13 +11,18 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * Sends chat buttons that only a real click can trigger (Paper click callbacks and
  * 1.21.6+ custom click actions) and reports each click it receives, so ABMPT-TestDummy's
- * click-chat can be checked end to end. Development use only.
+ * click-chat can be checked end to end. Also logs every inventory click and drag
+ * (click type, action, slot, hotbar button) so click-window can be checked against
+ * what the server sees. Development use only.
  */
 public final class ClickProbe extends JavaPlugin implements Listener {
 
@@ -58,5 +63,20 @@ public final class ClickProbe extends JavaPlugin implements Listener {
         if (event.getCommonConnection() instanceof PlayerGameConnection game) {
             game.getPlayer().sendMessage(Component.text(report, NamedTextColor.GREEN));
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInventoryClick(InventoryClickEvent event) {
+        getLogger().info("probe: inventory click who=" + event.getWhoClicked().getName()
+            + " click=" + event.getClick() + " action=" + event.getAction()
+            + " slot=" + event.getRawSlot() + " hotbar=" + event.getHotbarButton()
+            + " cancelled=" + event.isCancelled());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInventoryDrag(InventoryDragEvent event) {
+        getLogger().info("probe: inventory drag who=" + event.getWhoClicked().getName()
+            + " type=" + event.getType() + " slots=" + event.getRawSlots()
+            + " cancelled=" + event.isCancelled());
     }
 }

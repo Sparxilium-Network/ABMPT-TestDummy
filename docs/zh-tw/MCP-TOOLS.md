@@ -1,6 +1,6 @@
 # MCP 工具一覽
 
-> 最後修改：2026-12-12 ｜ 基於 commit：`e04e40b`
+> 最後修改：2026-12-13 ｜ 基於 commit：`c31e1e4`
 
 [English](../MCP-TOOLS.md) | 繁體中文
 
@@ -146,8 +146,26 @@ tagged:  <gold>[Shop] </gold><green>Bought! </green>Balance <yellow><bold>100</b
 |---|---|---|
 | `list-inventory` | `format` | 列出背包物品：格位、物品 id、數量、顯示名稱（有自訂名稱時用自訂名稱）、lore。 |
 | `get-window` | `format` | 查看目前開啟的容器或插件 GUI：標題、容器格數、物品。只列出容器的格子，不包含玩家背包。 |
-| `click-window` | `slot`、`button`（`left`／`right`，預設 left）、`shift`、`waitMs`（預設 500）、`format` | 點擊目前視窗的格子，回傳點擊後的視窗內容與收到的訊息。 |
+| `click-window` | `slot`、`click`（預設 `left`）、`hotbar`、`dragSlots`、`force`、`waitMs`（預設 500）、`format`；舊的 `button`（`left`／`right`／`middle`）+ `shift` 仍可使用 | 像玩家一樣點擊目前視窗的格子，回傳點擊後的視窗內容與收到的訊息。見下方「點擊方式」。 |
 | `close-window` | — | 關閉目前的視窗。 |
+
+### 點擊方式（`click-window`）
+
+| `click` | 玩家的操作 | 插件收到的 `ClickType` |
+|---|---|---|
+| `left`、`right` | 左鍵／右鍵 | `LEFT`、`RIGHT` |
+| `shift-left`、`shift-right` | Shift + 點擊 | `SHIFT_LEFT`、`SHIFT_RIGHT` |
+| `middle` | 中鍵 | `MIDDLE` |
+| `number` + `hotbar`（1–9） | 游標停在格子上按數字鍵（和該快捷欄格交換） | `NUMBER_KEY`（`getHotbarButton()` 是 `hotbar` − 1） |
+| `offhand` | 游標停在格子上按 F（和副手交換） | `SWAP_OFFHAND` |
+| `drop`、`drop-stack` | 游標停在格子上按 Q／Ctrl+Q | `DROP`、`CONTROL_DROP` |
+| `double` | 雙擊 | 照原版客戶端先送一或兩次 `LEFT`，再送 `DOUBLE_CLICK` |
+| `drag` + `dragSlots`、`button`（`left`／`right`／`middle`） | 拿著游標上的物品拖過多個格子 | `InventoryDragEvent`（`EVEN`／`SINGLE`） |
+
+- `slot: -999` 搭配 `left` 或 `right` 是點視窗外，會丟出游標上的物品。
+- **中鍵只有創造模式能用。** 原版客戶端只在創造模式送出中鍵點擊（包括中鍵拖曳），生存模式按中鍵什麼都不會送，所以真人玩家觸發不了 `MIDDLE`。工具在其他遊戲模式會拒絕這類點擊；`force: true` 會照樣送出，伺服器不檢查遊戲模式、會觸發 `MIDDLE`，可以用來測插件有沒有自己擋掉。
+- `drag` 要先讓游標上有物品（例如先對一疊物品 `left`）。
+- `offhand`、`double`、`drag`、`number`、`drop`、`drop-stack`、`middle` 照原版客戶端的方式送出，伺服器之後會送回完整的視窗內容，所以工具回報的視窗與背包和伺服器一致。
 
 ## 物品與視角
 
