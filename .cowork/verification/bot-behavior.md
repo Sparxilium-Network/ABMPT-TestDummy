@@ -73,3 +73,10 @@
 - `use-item` 打開選單；`sneak`；插件商店的交易視窗。
 - NBT byte 欄位（例如 `bold`）在 json 裡是 `1`，不是 `true`；目前沒有轉換。
 - `npm audit`：yggdrasil 底下的 `uuid` 有 moderate 弱點（GHSA-w5hq-g745-h8pq），只在 Microsoft/Mojang 驗證時用到，離線模式不受影響，暫不處理。
+
+## 26.3 伺服器（2026-12-13，Paper 26.3-277 + ViaVersion／ViaBackwards 5.13.0，bot 以 26.1 連線）
+
+- 登入與生成都成功，但每次生成後大約 1–2 秒就被伺服器以 `multiplayer.disconnect.invalid_player_movement`（Invalid move player packet received）踢出，前後有 `moved too quickly` 警告。
+- 被踢的是 bot 原地不動時約每秒送一次的位置封包；生成時的 `position_look` 和第一包 `position` 都有被接受。封包座標正常，沒有 NaN 或超出範圍的值；把 `onGround` 強制改成 false 也一樣被踢。
+- 使用者判斷是 mineflayer 的已知問題（有相關討論），所以沒有再往下查。結論：目前 bot 無法停留在 26.3 伺服器，要等 mineflayer 或 Via 上游修正。
+- 測試實例 `testdummy-263` 已停止。
