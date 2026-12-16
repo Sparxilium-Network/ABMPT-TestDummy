@@ -1,12 +1,12 @@
 # 桌面 GUI 用的管理通道（SSH）
 
-> 最後修改：2026-12-17 ｜ 基於 commit：`3ad29b3`
+> 最後修改：2026-12-17 ｜ 基於 commit：`0603b44`
 
 [English](../ADMIN-SSH.md) | 繁體中文
 
 相關文件：[部署與維運](DEPLOY.md)、[MCP 工具一覽](MCP-TOOLS.md)、[開發說明](PROJECT-DEV.md)。
 
-桌面 GUI（ABMPT-GUI）透過獨立的管理通道管理 TestDummy，不使用 AI 的 token。這個通道是跑在 SSH 上的 MCP，設計和 ABMPT 的 GUI 通道相同，所以 GUI 用同一個 MCP 用戶端就能連兩邊。通道**預設關閉**，由 setup 開啟。
+桌面 GUI（ABMPT-GUI）透過獨立的管理通道管理 TestDummy，不使用 AI 的 token。這個通道是跑在 SSH 上的 MCP，設計和 ABMPT 的管理 SSH 通道相同，所以 GUI 用同一個 MCP 用戶端就能連兩邊。通道**預設關閉**，由 setup 開啟。
 
 ## 誰可以連線
 

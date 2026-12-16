@@ -7,6 +7,7 @@
 - 使用者決定把 ABMPT 的 GUI 拆成獨立 repo（ABMPT-GUI），之後同時管理多個 ABMPT 與 TestDummy 來源。
 - TestDummy 自己提供只給管理者用的通道；使用者要求加密等級和 ABMPT 相同（ML-KEM 混合金鑰交換），做不到時要先回報由使用者決定。
 - 分工（與 ABMPT-MCP session 協調）：ABMPT 端拆 GUI、加 TestDummy 類型的佔位；TestDummy 端決定通道、定義協定與工具清單。
+- 使用者決定（2026-12-17）：GUI 部分從 ABMPT 移除，桌面 GUI 全部由 ABMPT-GUI 負責；ABMPT 只負責 API（含它的管理 SSH 通道）。ABMPT-GUI 的文件連到本 repo 的 `docs/ADMIN-SSH.md` 與 `docs/zh-tw/ADMIN-SSH.md`，改路徑時要先通知 GUI 那邊。
 
 ## 設計
 
@@ -14,6 +15,7 @@
 - 安全規則照 ABMPT `src/ssh.rs`：金鑰交換只有 `mlkem768x25519-sha256`；主機金鑰 Ed25519；加密 chacha20-poly1305／aes256-gcm；用戶端金鑰只收 Ed25519、ECDSA P-384／P-521；`admin_keys` 每次登入都重讀；最多 8 條連線、3 次驗證、拒絕後延遲 1 秒、15 分鐘閒置關閉；shell／exec／pty／轉送一律拒絕。
 - 預設關閉。沒有管理金鑰時不監聽；setup 只在有選金鑰時才加上 `docker-compose.ssh.yml`（發布埠號、唯讀掛載 `deploy/ssh/`、設定 `TESTDUMMY_ADMIN_SSH_LISTEN`）。用環境變數而不是覆寫 `command`，因為 Compose 合併 `command` 清單時會重複參數。
 - 主機金鑰由 setup 用 `ssh-keygen` 產生（ABMPT 是服務自己產生；這裡讓 `/ssh` 保持唯讀）。
+- setup 的管理金鑰以一份編號清單一次勾選（gum 時用多選清單；純文字輸入編號、all 或 none，Enter 保留目前的金鑰），不逐把詢問。
 - 第一版工具：`bot-list`、`bot-log`、`bot-remove`。管理工具用 `BotRegistry.peek`，不更新 `lastUsed`，GUI 查看不會讓 bot 免於閒置移除。
 
 ## ssh2 鎖定在 GitHub commit

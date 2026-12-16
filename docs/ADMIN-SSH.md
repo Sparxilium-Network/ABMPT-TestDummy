@@ -1,12 +1,12 @@
 # Admin channel (SSH) for the desktop GUI
 
-> Last modified: 2026-12-17 | Base commit: `3ad29b3`
+> Last modified: 2026-12-17 | Base commit: `0603b44`
 
 English | [繁體中文](zh-tw/ADMIN-SSH.md)
 
 Related: [Deployment and operations](DEPLOY.md), [MCP tool reference](MCP-TOOLS.md), [Development guide](PROJECT-DEV.md).
 
-The desktop GUI (ABMPT-GUI) manages TestDummy through a separate admin channel instead of the AI token. The channel is MCP over SSH, the same design as ABMPT's GUI channel, so the GUI uses one MCP client for both. It is **off by default** and is turned on by setup.
+The desktop GUI (ABMPT-GUI) manages TestDummy through a separate admin channel instead of the AI token. The channel is MCP over SSH, the same design as ABMPT's admin SSH channel, so the GUI uses one MCP client for both. It is **off by default** and is turned on by setup.
 
 ## Who may connect
 

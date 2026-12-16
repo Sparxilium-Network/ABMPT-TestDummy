@@ -30,4 +30,9 @@
 
 - `setup.sh` 的 GUI 步驟只做了語法檢查與金鑰函式的單獨測試，沒有在 Linux 主機上完整跑一次。
 - `setup.ps1` 只做了 PowerShell 5.1／7 的語法解析與金鑰函式測試。
-- 實際的 ABMPT-GUI 還沒有接上。
+- setup 的金鑰清單（0603b44）：純文字模式的選擇邏輯在 bash、PowerShell 5.1／7 測過（預設、單選、多選、重複編號、all、none、超出範圍重輸）；setup.sh 的 gum 多選畫面沒有實測（本機沒有 gum）。
+
+## ABMPT-GUI 連線（2026-12-17，ABMPT-GUI session 回報）
+
+- 依 `docs/ADMIN-SSH.md` 接上：`testdummy-admin` 子系統、`serverInfo.name` 檢查、`bot-list`、`bot-log` 以 `lastId` 增量讀取、`bot-remove` 都正常；bot 連 Paper 26.2 + ViaVersion／ViaBackwards，以 26.1 上線。
+- 這是 GUI 那邊的實測回報，本 repo 這邊沒有另外重跑。
