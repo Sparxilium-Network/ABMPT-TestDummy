@@ -8,6 +8,8 @@ import { Logger } from './logger.js';
 import { BotRegistry } from './bot-registry.js';
 import { registerTools } from './tools.js';
 import { startHttpServer } from './http-server.js';
+import { startAdminSsh, type AdminSshServer } from './admin-ssh.js';
+import { registerAdminTools } from './admin-tools.js';
 
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json') as { name: string; version: string };
@@ -50,6 +52,22 @@ async function main(): Promise<void> {
   const { host, port } = config.listen;
   logger.info(`ABMPT-TestDummy ${pkg.version} listening on http://${host.includes(':') ? `[${host}]` : host}:${port}/mcp`);
 
+  let adminSsh: AdminSshServer | null = null;
+  if (config.adminSsh) {
+    const createAdminMcpServer = (): McpServer => {
+      const admin = new McpServer(
+        { name: 'ABMPT-TestDummy', title: 'ABMPT-TestDummy (admin)', version: pkg.version },
+        { instructions: 'Admin channel of ABMPT-TestDummy for the desktop GUI: watch and remove bots.' },
+      );
+      registerAdminTools(admin, registry);
+      return admin;
+    };
+    adminSsh = await startAdminSsh(config.adminSsh, createAdminMcpServer, logger);
+    if (adminSsh) {
+      logger.info(`Admin SSH listening on ${config.adminSsh.host}:${config.adminSsh.port}, host key ${adminSsh.fingerprint}`);
+    }
+  }
+
   let shuttingDown = false;
   const shutdown = (why: string): void => {
     if (shuttingDown) return;
@@ -58,6 +76,7 @@ async function main(): Promise<void> {
     registry.shutdown();
     server.close();
     server.closeAllConnections();
+    adminSsh?.close();
     setTimeout(() => process.exit(0), 300).unref();
   };
   process.on('SIGINT', () => shutdown('SIGINT'));

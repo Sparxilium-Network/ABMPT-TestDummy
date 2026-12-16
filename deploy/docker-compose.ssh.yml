@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Added by setup (COMPOSE_FILE in .env) when the desktop GUI may connect over SSH.
+# The service opens the port only when ssh/admin_keys holds an admin key.
+# ssh/ (written by setup, not in version control):
+#   host_ed25519   host key of the SSH server (uid 10001, chmod 400)
+#   admin_keys     public keys allowed to use the admin channel (uid 10001, chmod 400)
+services:
+  testdummy:
+    environment:
+      TESTDUMMY_ADMIN_SSH_LISTEN: "0.0.0.0:3401"
+      TESTDUMMY_ADMIN_SSH_DIR: /ssh
+    volumes:
+      - ./ssh:/ssh:ro
+    ports:
+      # Same bind address as the MCP port: published Docker ports bypass ufw / firewalld.
+      - "${TESTDUMMY_BIND_IP:-0.0.0.0}:${TESTDUMMY_SSH_PORT:-3401}:3401"

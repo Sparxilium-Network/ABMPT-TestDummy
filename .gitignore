@@ -19,3 +19,6 @@ deploy/.env
 
 # 測試插件的建置輸出
 test-plugin/*/target/
+
+# setup 產生的 SSH 主機金鑰與管理金鑰
+deploy/ssh/

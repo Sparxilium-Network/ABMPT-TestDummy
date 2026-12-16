@@ -1,6 +1,6 @@
 # 開發說明
 
-> 最後修改：2026-12-13 ｜ 基於 commit：`95099f6`
+> 最後修改：2026-12-17 ｜ 基於 commit：`3ad29b3`
 
 [English](../PROJECT-DEV.md) | 繁體中文
 
@@ -28,7 +28,7 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 ```
 
 - `http-server.ts` 在 `/mcp` 提供 Streamable HTTP。採**無 session** 模式：每個 POST 都建立新的 `McpServer` 與 transport，請求結束就關閉；機器人存在共用的 `BotRegistry` 裡，不屬於任何 MCP session，所以 AI 重新連線後還能操作原本的機器人。驗證方式是比對 `Authorization: Bearer` 與環境變數 `ABMPT_TESTDUMMY_TOKEN`（雜湊後用 `timingSafeEqual`），token 不會寫進 log。
-- 只支援 HTTP，沒有 stdio transport。log 寫到 stderr，用 `docker compose logs` 查看。
+- AI 用戶端只支援 HTTP，沒有 stdio transport。桌面 GUI 另外使用可選的管理通道：SSH 子系統上的 MCP，有自己的管理金鑰和少數管理工具（`admin-ssh.ts`、`admin-tools.ts`，見 [ADMIN-SSH.md](ADMIN-SSH.md)）。log 寫到 stderr，用 `docker compose logs` 查看。
 - 機器人是所有用戶端共用的，所以操作類工具的 `bot` 參數一律必填，避免 AI 誤操作到別人的機器人。
 - 不處理任何帳號憑證（固定使用 `auth: 'offline'`）。
 - 機器人用名稱識別（不分大小寫）；同一個程序裡名稱不能重複，因為同名的離線帳號連到同一台伺服器會互踢。
@@ -41,7 +41,7 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 | `src/` | 程式碼（見下表） |
 | `src/test/` | 單元測試（`node:test`） |
 | `scripts/smoke.mjs` | MCP 端到端 smoke test：以 HTTP 連到執行中的服務（token 取自 `ABMPT_TESTDUMMY_TOKEN`），依序呼叫 `CALLS` 環境變數中的工具 |
-| `deploy/` | 部署目錄：`docker-compose.yml`、`setup.sh`（Linux／macOS）、`setup.ps1`（Windows）、`config/config.conf.example`；setup 產生的 `config/config.conf`、`secrets/token` 與 `.env` 不進版本控制，也不進 build context（`.dockerignore`）。見 [DEPLOY.md](DEPLOY.md) |
+| `deploy/` | 部署目錄：`docker-compose.yml`、`docker-compose.ssh.yml`（管理 SSH 通道，由 setup 加上）、`setup.sh`（Linux／macOS）、`setup.ps1`（Windows）、`config/config.conf.example`；setup 產生的 `config/config.conf`、`secrets/token`、`.env` 與 `ssh/` 不進版本控制，也不進 build context（`.dockerignore`）。見 [DEPLOY.md](DEPLOY.md) |
 | `patches/` | `patches` 設定使用的 mineflayer plugin 修正複本（見[修正上游問題的 patch](#修正上游問題的-patch)） |
 | `assets/` | README 使用的專案圖示 |
 | `.gitattributes` | 讓 `*.sh`、`deploy/docker-compose.yml`、`deploy/config/*.example` 一律以 LF 換行 |
@@ -56,9 +56,11 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 | 檔案 | 職責 |
 |---|---|
 | `src/main.ts` | 進入點：解析參數、建立 `BotRegistry`、啟動 HTTP 服務、處理關閉（SIGTERM）；MCP `instructions`（含原始碼位置） |
+| `src/admin-ssh.ts` | 桌面 GUI 用的管理 SSH 通道（ssh2）：只用 ML-KEM 金鑰交換、Ed25519 主機金鑰、以 `admin_keys` 驗證公鑰登入（每次登入都重新讀取）、只允許 `testdummy-admin` 子系統，每個 channel 用 stdio 形式的 transport 跑一個新的 `McpServer`。沒有管理金鑰時不啟動 |
+| `src/admin-tools.ts` | 管理通道的工具：`bot-list`、`bot-log`、`bot-remove`。使用 `BotRegistry.peek`，不會更新 `lastUsed` |
 | `src/bot-registry.ts` | 多個機器人的建立、依名稱查找、移除、數量上限、閒置回收 |
 | `src/http-server.ts` | HTTP 服務：`/mcp`（token 驗證、無 session）、`/health` |
-| `src/config.ts` | 參數解析與驗證（`node:util` 的 `parseArgs`）。`--config` 讀 `key=value` 設定檔（未知的設定直接報錯；`config.version` 比 `CONFIG_VERSION` 新時拒絕啟動），命令列參數優先；token 取自 `--token-file`，沒有時取自環境變數 `ABMPT_TESTDUMMY_TOKEN`（本機開發用）。參數：`--listen`（預設 `127.0.0.1:3400`）、`--max-bots`、`--idle-timeout`（分鐘）、`--max-messages`、`--reconnect-delay`、`--log-level`、`--patches`；部署時由映像檔的預設 `CMD` 指定 `--config`、`--token-file` |
+| `src/config.ts` | 參數解析與驗證（`node:util` 的 `parseArgs`）。`--config` 讀 `key=value` 設定檔（未知的設定直接報錯；`config.version` 比 `CONFIG_VERSION` 新時拒絕啟動），命令列參數優先；token 取自 `--token-file`，沒有時取自環境變數 `ABMPT_TESTDUMMY_TOKEN`（本機開發用）。參數：`--listen`（預設 `127.0.0.1:3400`）、`--max-bots`、`--idle-timeout`（分鐘）、`--max-messages`、`--reconnect-delay`、`--log-level`、`--patches`、`--admin-ssh-listen` 與 `--admin-ssh-dir`（也可以用環境變數 `TESTDUMMY_ADMIN_SSH_LISTEN`／`TESTDUMMY_ADMIN_SSH_DIR`；有監聽位址時才開啟管理通道）；部署時由映像檔的預設 `CMD` 指定 `--config`、`--token-file` |
 | `src/logger.ts` | 只寫 stderr 的 logger |
 | `src/patches.ts` | 修正上游問題的可選 patch：解析 `patches` 設定，並依已安裝的 mineflayer 版本載入修正後的 plugin 複本（見[修正上游問題的 patch](#修正上游問題的-patch)） |
 | `src/bot-manager.ts` | 單一機器人的 mineflayer 連線生命週期（連線、自動重連、手動斷線與重連），並把收到的訊息與事件寫進 `MessageLog`；也記錄 HUD 狀態、最後打開的告示牌編輯器與商人報價 |

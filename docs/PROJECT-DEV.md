@@ -1,6 +1,6 @@
 # Development guide
 
-> Last modified: 2026-12-13 | Base commit: `95099f6`
+> Last modified: 2026-12-17 | Base commit: `3ad29b3`
 
 English | [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -28,7 +28,7 @@ AI client ──HTTP (Streamable HTTP, JSON-RPC)──► McpServer (@modelconte
 ```
 
 - `http-server.ts` serves Streamable HTTP at `/mcp`. It is **stateless**: every POST creates a new `McpServer` and transport, closed when the request ends. Bots live in the shared `BotRegistry` and belong to no MCP session, so an AI can still operate its bots after reconnecting. Authentication compares `Authorization: Bearer` with the environment variable `ABMPT_TESTDUMMY_TOKEN` (hashed, then `timingSafeEqual`); the token is never logged.
-- HTTP only; there is no stdio transport. Logs go to stderr; read them with `docker compose logs`.
+- AI clients use HTTP only; there is no stdio transport. The desktop GUI uses a separate, optional admin channel: MCP on an SSH subsystem with its own admin keys and a few admin tools (`admin-ssh.ts`, `admin-tools.ts`; see [ADMIN-SSH.md](ADMIN-SSH.md)). Logs go to stderr; read them with `docker compose logs`.
 - Bots are shared by every client, so the `bot` parameter is always required on operating tools, to keep an AI from operating someone else's bot by mistake.
 - No account credentials are handled (always `auth: 'offline'`).
 - Bots are identified by name (case-insensitive). Names must be unique within the process, because offline accounts with the same name on the same server kick each other.
@@ -41,7 +41,7 @@ AI client ──HTTP (Streamable HTTP, JSON-RPC)──► McpServer (@modelconte
 | `src/` | Source code (see the table below) |
 | `src/test/` | Unit tests (`node:test`) |
 | `scripts/smoke.mjs` | End-to-end MCP smoke test: connects over HTTP to a running service (token from `ABMPT_TESTDUMMY_TOKEN`) and calls the tools in the `CALLS` environment variable in order |
-| `deploy/` | Deployment: `docker-compose.yml`, `setup.sh` (Linux/macOS), `setup.ps1` (Windows), `config/config.conf.example`. The `config/config.conf`, `secrets/token` and `.env` that setup creates are kept out of git and out of the build context (`.dockerignore`). See [DEPLOY.md](DEPLOY.md) |
+| `deploy/` | Deployment: `docker-compose.yml`, `docker-compose.ssh.yml` (admin SSH channel, added by setup), `setup.sh` (Linux/macOS), `setup.ps1` (Windows), `config/config.conf.example`. The `config/config.conf`, `secrets/token`, `.env` and `ssh/` that setup creates are kept out of git and out of the build context (`.dockerignore`). See [DEPLOY.md](DEPLOY.md) |
 | `patches/` | Fixed copies of mineflayer plugins for the `patches` setting (see [Patches for upstream bugs](#patches-for-upstream-bugs)) |
 | `assets/` | Project icon used by the README |
 | `test-plugin/click-probe/` | Test plugin for checking `click-chat` (Paper callbacks and custom clicks) and `click-window` (logs every inventory click and drag as the server sees it); see its README. Not shipped with the service |
@@ -57,9 +57,11 @@ AI client ──HTTP (Streamable HTTP, JSON-RPC)──► McpServer (@modelconte
 | File | Responsibility |
 |---|---|
 | `src/main.ts` | Entry point: parses arguments, creates the `BotRegistry`, starts the HTTP service, handles shutdown (SIGTERM); MCP `instructions` (including the source location) |
+| `src/admin-ssh.ts` | Admin SSH channel for the desktop GUI (ssh2): ML-KEM key exchange only, Ed25519 host key, public key login against `admin_keys` (re-read on every login), only the `testdummy-admin` subsystem, which runs a new `McpServer` over a stdio-style transport per channel. Not started without an admin key |
+| `src/admin-tools.ts` | Tools of the admin channel: `bot-list`, `bot-log`, `bot-remove`. They use `BotRegistry.peek`, which does not update `lastUsed` |
 | `src/bot-registry.ts` | Creating, finding by name and removing bots; bot limit; idle removal |
 | `src/http-server.ts` | HTTP service: `/mcp` (token check, stateless) and `/health` |
-| `src/config.ts` | Argument parsing and validation (`parseArgs` from `node:util`). `--config` reads a `key=value` file (unknown settings are an error; a `config.version` newer than `CONFIG_VERSION` refuses to start); command-line arguments take precedence. The token comes from `--token-file`, or else from the environment variable `ABMPT_TESTDUMMY_TOKEN` (for local development). Arguments: `--listen` (default `127.0.0.1:3400`), `--max-bots`, `--idle-timeout` (minutes), `--max-messages`, `--reconnect-delay`, `--log-level`, `--patches`. In deployment the image's default `CMD` passes `--config` and `--token-file` |
+| `src/config.ts` | Argument parsing and validation (`parseArgs` from `node:util`). `--config` reads a `key=value` file (unknown settings are an error; a `config.version` newer than `CONFIG_VERSION` refuses to start); command-line arguments take precedence. The token comes from `--token-file`, or else from the environment variable `ABMPT_TESTDUMMY_TOKEN` (for local development). Arguments: `--listen` (default `127.0.0.1:3400`), `--max-bots`, `--idle-timeout` (minutes), `--max-messages`, `--reconnect-delay`, `--log-level`, `--patches`, `--admin-ssh-listen` and `--admin-ssh-dir` (also from the environment variables `TESTDUMMY_ADMIN_SSH_LISTEN` / `TESTDUMMY_ADMIN_SSH_DIR`; the admin channel is on only when a listen address is given). In deployment the image's default `CMD` passes `--config` and `--token-file` |
 | `src/logger.ts` | Logger that writes only to stderr |
 | `src/patches.ts` | Optional patches for upstream bugs: parses the `patches` setting and loads the fixed plugin copies for the installed mineflayer version (see [Patches for upstream bugs](#patches-for-upstream-bugs)) |
 | `src/bot-manager.ts` | One bot's mineflayer connection lifecycle (connect, automatic reconnect, manual disconnect and reconnect); writes received messages and events to `MessageLog`; also keeps HUD state, the last sign editor opened, and merchant offers |

@@ -16,7 +16,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outFile = join(root, 'licenses', 'THIRD_PARTY_LICENSES.md');
 
 // Licenses compatible with distribution under the GNU AGPL v3.
-const ALLOWED = new Set(['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', '0BSD', 'CC0-1.0']);
+const ALLOWED = new Set(['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', '0BSD', 'CC0-1.0', 'Unlicense']);
 
 // Packages whose declared license is not a precise SPDX id, or whose metadata
 // disagrees with upstream. Each entry is reviewed by hand; see THIRD_PARTY_NOTICES.md.
@@ -43,11 +43,15 @@ function collect() {
     const dir = join(root, path);
     const installed = existsSync(dir);
     let repository = '';
+    let declared = meta.license;
     const texts = [];
     if (installed) {
       const pj = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
       const repo = typeof pj.repository === 'string' ? pj.repository : pj.repository?.url;
       repository = normalizeRepo(repo ?? pj.homepage ?? '');
+      // Older packages (e.g. ssh2, cpu-features) use the deprecated "licenses" array, which
+      // package-lock.json does not copy.
+      if (!declared && Array.isArray(pj.licenses)) declared = pj.licenses.map((l) => l.type ?? l).join(' OR ');
       for (const f of readdirSync(dir).sort()) {
         if (LICENSE_FILE.test(f) || NOTICE_FILE.test(f)) {
           texts.push({ file: f, text: readFileSync(join(dir, f), 'utf8').replace(/\r\n/g, '\n').trim() });
@@ -57,7 +61,7 @@ function collect() {
     pkgs.push({
       name,
       version: meta.version,
-      license: String(meta.license ?? 'UNKNOWN'),
+      license: String(declared ?? 'UNKNOWN'),
       optional: Boolean(meta.optional),
       installed,
       repository,

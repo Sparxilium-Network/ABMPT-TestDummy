@@ -531,7 +531,7 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
   );
 }
 
-function describeEntry(entry: BotEntry, idleTimeoutMs: number) {
+export function describeEntry(entry: BotEntry, idleTimeoutMs: number) {
   const { manager, log } = entry;
   const { host, port, version } = manager.config;
   return {

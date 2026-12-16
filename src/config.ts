@@ -16,6 +16,8 @@ export interface AppConfig {
   logLevel: 'debug' | 'info' | 'warn' | 'error';
   /** Optional upstream fixes to apply (src/patches.ts). */
   patches: PatchName[];
+  /** Admin channel over SSH (src/admin-ssh.ts); undefined = off. */
+  adminSsh?: { host: string; port: number; dir: string };
 }
 
 /** Format version of config.conf this build understands (deploy/setup.sh upgrades older files). */
@@ -54,6 +56,8 @@ export function parseConfig(argv: string[], sources: Sources = {}): AppConfig {
       'reconnect-delay': { type: 'string' },
       'log-level': { type: 'string' },
       patches: { type: 'string' },
+      'admin-ssh-listen': { type: 'string' },
+      'admin-ssh-dir': { type: 'string' },
     },
     strict: true,
     allowPositionals: false,
@@ -78,7 +82,17 @@ export function parseConfig(argv: string[], sources: Sources = {}): AppConfig {
     reconnectDelayMs: toInt(get('reconnect-delay'), 'reconnect-delay', 0, 600_000),
     logLevel,
     patches: parsePatches(get('patches')),
+    ...adminSsh(values['admin-ssh-listen'] ?? env.TESTDUMMY_ADMIN_SSH_LISTEN, values['admin-ssh-dir'] ?? env.TESTDUMMY_ADMIN_SSH_DIR),
   };
+}
+
+/**
+ * The admin SSH channel is on only when a listen address is given, by option or by the
+ * environment (deploy/docker-compose.ssh.yml sets TESTDUMMY_ADMIN_SSH_LISTEN).
+ */
+function adminSsh(listen: string | undefined, dir: string | undefined): Pick<AppConfig, 'adminSsh'> {
+  if (!listen) return {};
+  return { adminSsh: { ...parseListen(listen, 'admin-ssh-listen'), dir: dir || '/ssh' } };
 }
 
 /**
@@ -132,12 +146,12 @@ function readToken(file: string | undefined, env: NodeJS.ProcessEnv, readFile: (
   return token;
 }
 
-function parseListen(raw: string): { host: string; port: number } {
+function parseListen(raw: string, option = 'listen'): { host: string; port: number } {
   const i = raw.lastIndexOf(':');
-  if (i <= 0) throw new Error(`Invalid --listen "${raw}": expected host:port`);
+  if (i <= 0) throw new Error(`Invalid --${option} "${raw}": expected host:port`);
   let host = raw.slice(0, i);
   if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
-  return { host, port: toInt(raw.slice(i + 1), 'listen', 1, 65535) };
+  return { host, port: toInt(raw.slice(i + 1), option, 1, 65535) };
 }
 
 function toInt(raw: string | undefined, name: string, min: number, max: number): number {

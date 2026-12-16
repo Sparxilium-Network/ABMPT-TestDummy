@@ -6,7 +6,9 @@
 #   secrets/token        token for AI clients; generated if missing (shown only once)
 #   .env                 TESTDUMMY_BIND_IP and TESTDUMMY_PORT: the host address and port AI
 #                        clients connect to (default 0.0.0.0, i.e. every interface, and 3400)
-#   ownership            secrets/ is owned by the container user (uid 10001), token is chmod 400
+#   ssh/                 optional admin channel for the desktop GUI (SSH, off by default):
+#                        host_ed25519 (generated) and admin_keys (chosen public keys)
+#   ownership            secrets/ and ssh/ are owned by the container user (uid 10001)
 #   start the service, wait for /health and print the port and the MCP URL
 #
 # Usage (in the deploy directory): sudo ./setup.sh
@@ -23,6 +25,7 @@ set -euo pipefail
 SERVICE_UID=10001
 SERVICE=testdummy
 DEFAULT_PORT=3400   # TESTDUMMY_PORT in .env; the container always listens on 3400 inside
+DEFAULT_SSH_PORT=3401   # TESTDUMMY_SSH_PORT in .env; the admin SSH channel listens on 3401 inside
 SCRIPT=$(readlink -f "$0")
 cd "$(dirname "$SCRIPT")"
 
@@ -45,6 +48,9 @@ CONFIG_EXAMPLE=config/config.conf.example
 CONFIG_VERSION=2
 TOKEN=secrets/token
 ENV_FILE=.env
+SSH_DIR=ssh
+SSH_KEYS=$SSH_DIR/admin_keys
+SSH_HOST_KEY=$SSH_DIR/host_ed25519
 
 bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 ok()   { printf '  \033[32mOK\033[0m  %s\n' "$*"; }
@@ -400,7 +406,7 @@ fi
 # ---- token ---------------------------------------------------------------------------
 new_token=
 if [ "$MODE" = setup ]; then
-  bold "1/4  Token for AI clients"
+  bold "1/5  Token for AI clients"
   if [ -s "$TOKEN" ] && ! ask_yes "A token already exists. Regenerate it?" N "Every AI client must switch to the new token."; then
     ok "Keeping the existing $TOKEN"
   else
@@ -413,7 +419,7 @@ fi
 
 # ---- address and port -----------------------------------------------------------------
 if [ "$MODE" = setup ]; then
-  bold "2/4  Address and port"
+  bold "2/5  Address and port"
   old_bind=$(get_env TESTDUMMY_BIND_IP)
   old_port=$(get_env TESTDUMMY_PORT)
   BIND=$(ask_bind "$BIND")
@@ -437,7 +443,7 @@ PATCH_INFO=("Send tick_end after every client tick (mineflayer#4137). 26.3+ serv
 # get_conf KEY -> value in config.conf (empty when missing)
 get_conf() { sed -n "s/^$1=//p" "$CONFIG" | tail -n 1 | tr -d '\r[:space:]'; }
 if [ "$MODE" = setup ]; then
-  bold "3/4  Patches for upstream bugs"
+  bold "3/5  Patches for upstream bugs"
   cur=$(get_conf patches)
   [ "$cur" = none ] && cur=
   def=none
@@ -464,14 +470,162 @@ mineflayer version it was made for. Currently enabled: ${cur:-none}"
   ok "Patches: ${new:-none}"
 fi
 
+# ---- desktop GUI over SSH --------------------------------------------------------------
+# The desktop GUI (ABMPT-GUI) watches and removes bots over an admin channel: MCP on the SSH
+# subsystem "testdummy-admin". Off by default; without an admin key the port is not opened.
+# Keys come from the authorized_keys files of this host's users, or are pasted. Options in front
+# of a key (from=, command=, ...) are not applied and are dropped.
+KEY_RE='(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|ssh-rsa|ssh-dss|sk-[a-z0-9@.-]+) [A-Za-z0-9+/]+=*( .*)?$'
+key_supported() { case $1 in ssh-ed25519|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521) return 0 ;; esac; return 1; }
+# key_fp "type blob [comment]" -> SHA256 fingerprint (empty without ssh-keygen)
+key_fp() {
+  command -v ssh-keygen >/dev/null || return 0
+  printf '%s\n' "$1" | ssh-keygen -lf - 2>/dev/null | awk '{print $2}' || true
+}
+admin_key_count() {
+  if [ -f "$SSH_KEYS" ]; then grep -cE '^(ssh-ed25519|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521) ' "$SSH_KEYS" || true; else echo 0; fi
+}
+ssh_on() { [[ :$(get_env COMPOSE_FILE): == *:docker-compose.ssh.yml:* ]]; }
+host_login_users() {
+  local min max
+  min=$(awk '$1 == "UID_MIN" {print $2}' /etc/login.defs 2>/dev/null); min=${min:-1000}
+  max=$(awk '$1 == "UID_MAX" {print $2}' /etc/login.defs 2>/dev/null); max=${max:-60000}
+  getent passwd | awk -F: -v min="$min" -v max="$max" -v svc="$SERVICE_UID" \
+    '$3 >= min && $3 <= max && $3 != svc && $7 !~ /(nologin|false|sync)$/ {print $1}' | sort -u
+}
+# add_key SOURCE KEYLINE OPTIONS CURRENT(1|""): add a supported key to klines/kdescs/kcur once
+add_key() {
+  local type blob comment fp l
+  type=${2%% *}; blob=${2#* }; blob=${blob%% *}
+  comment=${2#"$type $blob"}; comment=${comment# }
+  if ! key_supported "$type"; then kskipped+=("$1: $type ${comment:-(no comment)}"); return 0; fi
+  for l in ${klines[@]+"${klines[@]}"}; do [[ $l == "$type $blob"* ]] && return 0; done
+  fp=$(key_fp "$2")
+  klines+=("$type $blob${comment:+ $comment}"); kcur+=("$4")
+  kdescs+=("$1: ${type#ecdsa-sha2-} ${comment:-(no comment)} ${fp:0:20}")
+  [ -n "$3" ] && kskipped+=("$1: options before the key are not applied: $3")
+  return 0
+}
+# collect_keys: keys already allowed, then those in the users' authorized_keys files
+collect_keys() {
+  klines=(); kdescs=(); kcur=(); kskipped=()
+  local u home f raw key opts
+  if [ -f "$SSH_KEYS" ]; then
+    while IFS= read -r raw || [ -n "$raw" ]; do
+      key=$(printf '%s' "$raw" | grep -oE "$KEY_RE" || true)
+      [ -n "$key" ] && add_key "current" "$key" "" 1
+    done < "$SSH_KEYS"
+  fi
+  for u in root $(host_login_users); do
+    home=$(getent passwd "$u" | cut -d: -f6)
+    for f in "$home/.ssh/authorized_keys" "$home/.ssh/authorized_keys2"; do
+      [ -r "$f" ] || continue
+      while IFS= read -r raw || [ -n "$raw" ]; do
+        case $raw in ''|'#'*) continue ;; esac
+        key=$(printf '%s' "$raw" | grep -oE "$KEY_RE" || true)
+        [ -n "$key" ] || continue
+        opts=${raw%"$key"}; opts=${opts%% }
+        add_key "$u" "$key" "$opts" ""
+      done < "$f"
+    done
+  done
+  return 0
+}
+# ask_ssh_port DEFAULT -> a free port that differs from the MCP port
+ask_ssh_port() {
+  local p who
+  while true; do
+    p=$(ask_text "SSH port for the GUI" "$1" "The GUI connects to <address>:<port> with SSH. Default: $DEFAULT_SSH_PORT.")
+    if ! valid_port "$p"; then
+      warn "Enter a port from 1 to 65535." >&2
+    elif [ "$p" = "$PORT" ]; then
+      warn "Port $p is the MCP port; pick another." >&2
+    elif who=$(port_holder "$p" "$BIND"); then
+      warn "Port $p is already in use on $BIND by $who; pick another." >&2
+    else
+      printf '%s' "$p"; return
+    fi
+  done
+}
+set_ssh_off() { set_env COMPOSE_PATH_SEPARATOR :; set_env COMPOSE_FILE docker-compose.yml; }
+
+if [ "$MODE" = setup ]; then
+  bold "4/5  Desktop GUI (SSH)"
+  gui_text="The desktop GUI (ABMPT-GUI) lists every bot with its log and can remove bots. It connects
+over SSH with an admin key; whoever holds such a key can watch and remove the bots of every client.
+Without an admin key the SSH port stays closed. Admin keys can only be changed here.
+SSH uses ML-KEM key exchange (mlkem768x25519-sha256); supported keys: Ed25519, ECDSA P-384 and P-521."
+  if ask_yes "Allow the desktop GUI to connect over SSH?" "$(ssh_on && echo Y || echo N)" "$gui_text"; then
+    command -v ssh-keygen >/dev/null || fail "ssh-keygen is needed to create the SSH host key (install openssh-client)."
+    cur=$(get_env TESTDUMMY_SSH_PORT); valid_port "${cur:-x}" || cur=$DEFAULT_SSH_PORT
+    ssh_port=$(ask_ssh_port "$cur")
+    collect_keys
+    if [ ${#kskipped[@]} -gt 0 ]; then
+      echo "  Not listed or not applied:"; printf '    %s\n' "${kskipped[@]}"
+    fi
+    [ ${#klines[@]} -gt 0 ] || warn "No supported key in the authorized_keys files of this host's users."
+    selected=()
+    for i in "${!klines[@]}"; do
+      d=N; [ -n "${kcur[$i]}" ] && d=Y
+      if ask_yes "Allow ${kdescs[$i]}?" "$d"; then selected+=("${klines[$i]}"); fi
+    done
+    while ask_yes "Add another public key by pasting it?" N; do
+      pasted=$(ask_text "Public key (one line, e.g. ssh-ed25519 AAAA... name@pc)" "")
+      key=$(printf '%s' "$pasted" | grep -oE "$KEY_RE" || true)
+      if [ -z "$key" ]; then
+        warn "That is not a public key line."
+      elif ! key_supported "${key%% *}"; then
+        warn "${key%% *} is not supported. Use Ed25519, ECDSA P-384 or P-521."
+      else
+        selected+=("$key"); ok "Added: ${key%% *} $(key_fp "$key")"
+      fi
+    done
+    mkdir -p "$SSH_DIR"
+    rm -f -- "$SSH_KEYS.tmp"
+    {
+      echo "# Admin keys for the ABMPT desktop GUI (SSH). Managed by setup; re-run it to change."
+      [ ${#selected[@]} -eq 0 ] || printf '%s\n' "${selected[@]}"
+    } > "$SSH_KEYS.tmp"
+    mv -f -- "$SSH_KEYS.tmp" "$SSH_KEYS"
+    if [ "$(admin_key_count)" -gt 0 ]; then
+      if [ ! -s "$SSH_HOST_KEY" ]; then
+        rm -f -- "$SSH_HOST_KEY" "$SSH_HOST_KEY.pub"
+        ssh-keygen -q -t ed25519 -N '' -C abmpt-testdummy -f "$SSH_HOST_KEY" </dev/null >/dev/null
+        rm -f -- "$SSH_HOST_KEY.pub"
+        ok "Generated the SSH host key $SSH_HOST_KEY"
+      fi
+      set_env TESTDUMMY_SSH_PORT "$ssh_port"
+      set_env COMPOSE_PATH_SEPARATOR :
+      set_env COMPOSE_FILE docker-compose.yml:docker-compose.ssh.yml
+      ok "GUI over SSH: on, port $ssh_port, $(admin_key_count) admin key(s)"
+    else
+      set_ssh_off
+      warn "No admin key selected: GUI over SSH stays off and the port stays closed"
+    fi
+  else
+    set_ssh_off
+    ok "GUI over SSH: off (the SSH port is not opened)"
+  fi
+fi
+SSH_PORT=$(get_env TESTDUMMY_SSH_PORT); SSH_PORT=${SSH_PORT:-$DEFAULT_SSH_PORT}
+if ssh_on && { [ "$(admin_key_count)" -eq 0 ] || [ ! -s "$SSH_HOST_KEY" ]; }; then
+  fail "GUI over SSH is on but $SSH_KEYS has no admin key or $SSH_HOST_KEY is missing. Run sudo ./setup.sh (Setup)."
+fi
+
 # ---- ownership and permissions ---------------------------------------------------------
-if [ "$MODE" = setup ]; then bold "4/4  Ownership and permissions (container user uid $SERVICE_UID)"; else bold "Ownership and permissions (container user uid $SERVICE_UID)"; fi
+if [ "$MODE" = setup ]; then bold "5/5  Ownership and permissions (container user uid $SERVICE_UID)"; else bold "Ownership and permissions (container user uid $SERVICE_UID)"; fi
 chown -R "$SERVICE_UID:$SERVICE_UID" secrets
 chmod 700 secrets
 chmod 400 "$TOKEN"
 chmod 644 "$CONFIG"
 ls -ln "$TOKEN" | sed 's/^/  /'
 ok "secrets/ is owned by uid $SERVICE_UID"
+if [ -d "$SSH_DIR" ]; then
+  chown -R "$SERVICE_UID:$SERVICE_UID" "$SSH_DIR"
+  chmod 700 "$SSH_DIR"
+  find "$SSH_DIR" -type f -exec chmod 400 {} +
+  ok "$SSH_DIR/ is owned by uid $SERVICE_UID"
+fi
 
 # ---- start ---------------------------------------------------------------------------
 health() {
@@ -488,6 +642,9 @@ else
   # the old container is gone and the service would stay down.
   if who=$(port_holder "$PORT" "$BIND"); then
     fail "Port $PORT is already in use on $BIND by $who. The service was not touched. Free the port, or pick another one with sudo ./setup.sh (Setup)."
+  fi
+  if ssh_on && who=$(port_holder "$SSH_PORT" "$BIND"); then
+    fail "SSH port $SSH_PORT is already in use on $BIND by $who. The service was not touched. Free the port, or pick another one with sudo ./setup.sh (Setup)."
   fi
   docker compose up -d --build --force-recreate
   printf '  Waiting for the service '
@@ -528,6 +685,10 @@ else
 fi
 printf '  Address: %s\n' "$BIND"
 printf '  MCP URL: %s\n' "$url"
+if ssh_on; then
+  printf '  GUI SSH: %s:%s, host key %s\n' "$server" "$SSH_PORT" "$(ssh-keygen -lf "$SSH_HOST_KEY" 2>/dev/null | awk '{print $2}')"
+  echo "           check that the GUI shows this fingerprint on its first connection"
+fi
 
 [ "$MODE" = setup ] || exit 0
 

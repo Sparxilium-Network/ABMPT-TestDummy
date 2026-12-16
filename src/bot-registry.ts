@@ -99,6 +99,11 @@ export class BotRegistry {
     return entry;
   }
 
+  /** Looks a bot up without marking it as used (admin views must not keep bots alive). */
+  peek(name: string): BotEntry | undefined {
+    return this.bots.get(name.toLowerCase());
+  }
+
   list(): BotEntry[] {
     return [...this.bots.values()].sort((a, b) => a.createdAt - b.createdAt);
   }

@@ -8,7 +8,7 @@
 
 </div>
 
-> 最後修改：2026-12-12 ｜ 基於 commit：`e04e40b`
+> 最後修改：2026-12-17 ｜ 基於 commit：`3ad29b3`
 
 > [!WARNING]
 > **請勿用於生產環境。** 本專案的定位類似 XAMPP，是方便在開發時使用的工具，安全性不足以對外提供服務。例如：服務只有純 HTTP、所有 AI 共用一個 token 且權限沒有分級、所有 AI 共用同一組機器人、不限制機器人能連線的主機；機器人以離線模式（`online-mode=false`）登入，不做任何帳號驗證，AI 可以用機器人的身分執行它權限內的任何指令。請只在受信任的開發用區網中使用，不要把服務的埠開放到網際網路，也只讓機器人連線到開發用的測試伺服器，不要連到正式的遊戲伺服器。
@@ -43,6 +43,7 @@ sudo ./setup.sh               # Windows：.\setup.ps1
 - [部署與維運](DEPLOY.md)：目錄結構、設定、升級、維運
 - [設定 AI 用戶端](CLIENT-SETUP.md)：Claude Code、Codex CLI、Gemini CLI
 - [MCP 工具一覽](MCP-TOOLS.md)
+- [桌面 GUI 用的管理通道](ADMIN-SSH.md)：可選，跑在 SSH 上的 MCP，使用 ML-KEM 金鑰交換
 
 ## 使用
 

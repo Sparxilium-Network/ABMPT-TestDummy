@@ -3,3 +3,4 @@
 deploy/docker-compose.yml text eol=lf
 deploy/config/*.example text eol=lf
 patches/**/*.cjs text eol=lf
+deploy/docker-compose.ssh.yml text eol=lf

@@ -19,3 +19,4 @@
 - 以專用的 uid 10001 執行（`setup.sh` 依這個 uid 設定 `secrets/` 擁有者）。預設 `CMD` 即部署參數，帶 `HEALTHCHECK`。
 - 映像檔重新散布 node_modules、Node.js 與 Alpine 套件，所以 LICENSE、THIRD_PARTY_NOTICES.md、licenses/ 都複製進去，並加上 OCI label。目前不發布預建映像檔；要發布前需另外確認 Node.js 與 Alpine 的授權義務。
 - 約 880 MB，主要是 minecraft-data。沒有裁剪，因為版本自動偵測需要對應版本的資料。
+- 桌面 GUI 的管理 SSH 通道（2026-12-17）：可選的 `docker-compose.ssh.yml` 由 setup 透過 `.env` 的 `COMPOSE_FILE` 加上，金鑰放在 `deploy/ssh/`（不進版本控制）。細節見 `admin-ssh.md`。

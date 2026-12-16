@@ -8,7 +8,7 @@ English | [繁體中文](docs/zh-tw/README.md)
 
 </div>
 
-> Last modified: 2026-12-12 | Base commit: `e04e40b`
+> Last modified: 2026-12-17 | Base commit: `3ad29b3`
 
 > [!WARNING]
 > **Do not use in production.** Like XAMPP, this project is a convenience tool for development and is not secure enough to serve anyone else. For example: the service speaks plain HTTP, all AI clients share one token with no permission levels, all AI clients share the same bots, and bots may connect to any host. Bots log in in offline mode (`online-mode=false`) with no account verification, and an AI can run any command the bot has permission for. Use it only on a trusted development LAN, do not expose its port to the internet, and only let bots join development test servers, never a live game server.
@@ -43,6 +43,7 @@ More detail:
 - [Deployment and operations](docs/DEPLOY.md): layout, settings, upgrades, operations
 - [Setting up AI clients](docs/CLIENT-SETUP.md): Claude Code, Codex CLI, Gemini CLI
 - [MCP tool reference](docs/MCP-TOOLS.md)
+- [Admin channel for the desktop GUI](docs/ADMIN-SSH.md): optional, MCP over SSH with ML-KEM key exchange
 
 ## Usage
 

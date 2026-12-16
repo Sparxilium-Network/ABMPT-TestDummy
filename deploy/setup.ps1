@@ -5,6 +5,7 @@
 #   secrets/token        AI 連線用的 token；不存在時產生（只顯示這一次）
 #   .env                 TESTDUMMY_BIND_IP 與 TESTDUMMY_PORT：AI 連線用的主機位址與埠號
 #                        （預設 0.0.0.0，即所有介面，與 3400）
+#   ssh/                 桌面 GUI 用的管理通道（SSH，預設關閉）：host_ed25519（自動產生）與 admin_keys（選定的公鑰）
 #   啟動服務、等待 /health，最後顯示埠號與 MCP 網址
 #
 # 用法（在 deploy 目錄）：.\setup.ps1
@@ -31,6 +32,7 @@ $ConfigVersion = 2
 $Token = 'secrets/token'
 $EnvFile = '.env'
 $DefaultPort = 3400   # .env 的 TESTDUMMY_PORT；容器內固定監聽 3400
+$DefaultSshPort = 3401   # .env 的 TESTDUMMY_SSH_PORT；管理用 SSH 在容器內固定監聽 3401
 $Utf8NoBom = New-Object System.Text.UTF8Encoding $false
 
 function Write-Bold([string]$Text) { Write-Host ''; Write-Host $Text -ForegroundColor White }
@@ -227,7 +229,7 @@ else {
 $newToken = $null
 $started = $false
 if ($Mode -eq 'setup') {
-    Write-Bold '1/3  AI 連線用的 token'
+    Write-Bold '1/4  AI 連線用的 token'
     if ($hasToken -and -not (Test-Yes 'token 已存在。要重新產生嗎？（所有 AI 用戶端都要改用新的 token）' 'N')) {
         Write-Ok "保留既有的 $Token"
     }
@@ -252,7 +254,7 @@ if ($Mode -eq 'setup') {
 
 # ---- 埠號 ---------------------------------------------------------------------------
 if ($Mode -eq 'setup') {
-    Write-Bold '2/3  位址與埠號'
+    Write-Bold '2/4  位址與埠號'
     $oldBind = Get-EnvValue 'TESTDUMMY_BIND_IP'
     $oldPort = Get-EnvValue 'TESTDUMMY_PORT'
     $ips = Get-HostIPs
@@ -300,7 +302,7 @@ $PatchList = @(
     @{ Name = 'tick-end'; Info = '每個 client tick 結束時送出 tick_end（mineflayer#4137）。26.3 以上的伺服器沒有它會把 bot 踢掉；對舊版伺服器沒有影響。' }
 )
 if ($Mode -eq 'setup') {
-    Write-Bold '3/3  修正上游問題的 patch'
+    Write-Bold '3/4  修正上游問題的 patch'
     $patchLine = @(Get-Content -LiteralPath $Config -Encoding UTF8) | Where-Object { $_ -match '^patches=' } | Select-Object -Last 1
     $cur = if ($patchLine) { ($patchLine -replace '^patches=', '').Trim() } else { '' }
     if ($cur -eq 'none') { $cur = '' }
@@ -336,6 +338,146 @@ if ($Mode -eq 'setup') {
     Write-Ok "patch：$(if ($newPatches) { $newPatches } else { '無' })"
 }
 
+# ---- 桌面 GUI（SSH）----------------------------------------------------------------
+# 桌面 GUI（ABMPT-GUI）透過管理通道查看與移除 bot：在 SSH 子系統 testdummy-admin 上跑 MCP。
+# 預設關閉；沒有管理金鑰時不開這個埠。
+$SshDir = 'ssh'
+$SshKeys = 'ssh/admin_keys'
+$SshHostKey = 'ssh/host_ed25519'
+$KeyRe = '(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|ssh-rsa|ssh-dss|sk-[a-z0-9@.-]+) [A-Za-z0-9+/]+=*( .*)?$'
+$KeyTypes = @('ssh-ed25519', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521')
+function Test-SshOn { return (":$(Get-EnvValue 'COMPOSE_FILE'):") -like '*:docker-compose.ssh.yml:*' }
+function Get-AdminKeyCount {
+    $path = Join-Path $PSScriptRoot $SshKeys
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return 0 }
+    return @(Get-Content -LiteralPath $path -Encoding UTF8 | Where-Object { $_ -match '^(ssh-ed25519|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521) ' }).Count
+}
+# 一行裡的公鑰（去掉前面的選項）；不是公鑰時回傳 $null
+function Get-KeyLine([string]$Line) {
+    if ($Line -match $KeyRe) { return $Matches[0].Trim() }
+    return $null
+}
+function Get-KeyFingerprint([string]$Key) {
+    $kg = Get-Command ssh-keygen -ErrorAction SilentlyContinue
+    if (-not $kg) { return '' }
+    $tmp = [System.IO.Path]::GetTempFileName()
+    try {
+        [System.IO.File]::WriteAllText($tmp, "$Key`n", $Utf8NoBom)
+        $out = & $kg.Source -lf $tmp 2>$null
+        if ($out) { return ($out -split ' ')[1] }
+        return ''
+    }
+    finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+}
+# 清掉唯讀屬性（setup 寫完會設成唯讀），讓檔案可以覆寫或刪除
+function Clear-ReadOnly([string]$Path) {
+    if (Test-Path -LiteralPath $Path -PathType Leaf) {
+        $item = Get-Item -LiteralPath $Path -Force
+        $item.Attributes = $item.Attributes -band (-bnot [System.IO.FileAttributes]::ReadOnly)
+    }
+}
+function Set-ReadOnly([string]$Path) {
+    $item = Get-Item -LiteralPath $Path -Force
+    $item.Attributes = $item.Attributes -bor [System.IO.FileAttributes]::ReadOnly
+}
+function Set-SshOff { Set-EnvValue 'COMPOSE_PATH_SEPARATOR' ':'; Set-EnvValue 'COMPOSE_FILE' 'docker-compose.yml' }
+
+if ($Mode -eq 'setup') {
+    Write-Bold '4/4  桌面 GUI（SSH）'
+    Write-Host '  桌面 GUI（ABMPT-GUI）可以列出所有 bot 與它們的 log，也能移除 bot。它用管理金鑰透過 SSH 連線；'
+    Write-Host '  持有管理金鑰的人可以查看並移除所有用戶端的 bot。沒有管理金鑰時 SSH 埠不會開啟，管理金鑰只能在這裡變更。'
+    Write-Host '  SSH 使用 ML-KEM 金鑰交換（mlkem768x25519-sha256）；支援的金鑰：Ed25519、ECDSA P-384 與 P-521。'
+    $def = if (Test-SshOn) { 'Y' } else { 'N' }
+    if (Test-Yes '允許桌面 GUI 透過 SSH 連線嗎？' $def) {
+        $kg = Get-Command ssh-keygen -ErrorAction SilentlyContinue
+        if (-not $kg) { Stop-Setup '需要 ssh-keygen 來產生 SSH 主機金鑰（Windows 設定 > 系統 > 選用功能 > OpenSSH 用戶端）。' }
+        $sshPort = Get-EnvValue 'TESTDUMMY_SSH_PORT'
+        if (-not (Test-Port $sshPort)) { $sshPort = $DefaultSshPort }
+        Write-Host "  GUI 用 SSH 連到 <位址>:<埠號>。預設埠號 $DefaultSshPort。"
+        while ($true) {
+            $answer = Read-Host "  GUI 用的 SSH 埠號 [$sshPort]"
+            if (-not $answer) { $answer = $sshPort }
+            $answer = "$answer".Trim()
+            if (-not (Test-Port $answer)) { Write-Warn '請輸入 1 到 65535 的埠號。'; continue }
+            if ($answer -eq "$Port") { Write-Warn "埠號 $answer 是 MCP 用的埠號，請換一個。"; continue }
+            $holder = Get-PortHolder ([int]$answer) $Bind
+            if ($holder) { Write-Warn "埠號 $answer 在 $Bind 上已被 ${holder} 使用，請換一個。"; continue }
+            $sshPort = $answer
+            break
+        }
+        # 候選金鑰：已允許的金鑰，再加上目前使用者 .ssh 目錄裡的 *.pub
+        $cands = New-Object System.Collections.ArrayList
+        $keysPath = Join-Path $PSScriptRoot $SshKeys
+        $sources = @()
+        if (Test-Path -LiteralPath $keysPath -PathType Leaf) {
+            $sources += @(Get-Content -LiteralPath $keysPath -Encoding UTF8 | ForEach-Object { @{ Line = $_; Src = '目前'; Cur = $true } })
+        }
+        $userSsh = Join-Path $env:USERPROFILE '.ssh'
+        if (Test-Path -LiteralPath $userSsh) {
+            foreach ($f in Get-ChildItem -LiteralPath $userSsh -Filter '*.pub' -File) {
+                $sources += @(Get-Content -LiteralPath $f.FullName -Encoding UTF8 | ForEach-Object { @{ Line = $_; Src = $f.Name; Cur = $false } })
+            }
+        }
+        foreach ($s in $sources) {
+            $key = Get-KeyLine $s.Line
+            if (-not $key) { continue }
+            $parts = $key -split ' '
+            if ($parts[0] -notin $KeyTypes) { Write-Host "  不支援，略過：$($s.Src) $($parts[0])"; continue }
+            if (@($cands | Where-Object { ($_.Key -split ' ')[1] -eq $parts[1] }).Count -gt 0) { continue }
+            [void]$cands.Add(@{ Key = $key; Src = $s.Src; Cur = $s.Cur })
+        }
+        $selected = @()
+        foreach ($c in $cands) {
+            $parts = $c.Key -split ' ', 3
+            $comment = if ($parts.Count -ge 3) { $parts[2] } else { '（無註解）' }
+            $d = if ($c.Cur) { 'Y' } else { 'N' }
+            if (Test-Yes "允許 $($c.Src)：$($parts[0] -replace '^ecdsa-sha2-', '') $comment $(Get-KeyFingerprint $c.Key)？" $d) { $selected += $c.Key }
+        }
+        while (Test-Yes '要貼上另一把公鑰嗎？' 'N') {
+            $key = Get-KeyLine (Read-Host '  公鑰（一行，例如 ssh-ed25519 AAAA... name@pc）')
+            if (-not $key) { Write-Warn '這不是公鑰。'; continue }
+            $type = ($key -split ' ')[0]
+            if ($type -notin $KeyTypes) { Write-Warn "不支援 $type，請用 Ed25519、ECDSA P-384 或 P-521。"; continue }
+            $selected += $key
+            Write-Ok "已加入：$type $(Get-KeyFingerprint $key)"
+        }
+        New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot $SshDir) | Out-Null
+        Clear-ReadOnly $keysPath
+        Write-Lf $SshKeys (@('# Admin keys for the ABMPT desktop GUI (SSH). Managed by setup; re-run it to change.') + $selected)
+        Set-ReadOnly $keysPath
+        if ((Get-AdminKeyCount) -gt 0) {
+            $hostPath = Join-Path $PSScriptRoot $SshHostKey
+            if (-not ((Test-Path -LiteralPath $hostPath -PathType Leaf) -and (Get-Item -LiteralPath $hostPath).Length -gt 0)) {
+                Clear-ReadOnly $hostPath
+                Remove-Item -LiteralPath $hostPath, "$hostPath.pub" -Force -ErrorAction SilentlyContinue
+                # Windows PowerShell 5.1 傳空字串參數給原生程式時會被吃掉，所以 -N 用 '""'
+                & $kg.Source -q -t ed25519 -N '""' -C abmpt-testdummy -f $hostPath | Out-Null
+                if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $hostPath)) { Stop-Setup 'ssh-keygen 產生主機金鑰失敗。' }
+                Remove-Item -LiteralPath "$hostPath.pub" -Force -ErrorAction SilentlyContinue
+                Set-ReadOnly $hostPath
+                Write-Ok "已產生 SSH 主機金鑰 $SshHostKey"
+            }
+            Set-EnvValue 'TESTDUMMY_SSH_PORT' $sshPort
+            Set-EnvValue 'COMPOSE_PATH_SEPARATOR' ':'
+            Set-EnvValue 'COMPOSE_FILE' 'docker-compose.yml:docker-compose.ssh.yml'
+            Write-Ok "GUI 透過 SSH：開啟，埠號 $sshPort，管理金鑰 $(Get-AdminKeyCount) 把"
+        }
+        else {
+            Set-SshOff
+            Write-Warn '沒有選任何管理金鑰：GUI 透過 SSH 維持關閉，埠不會開啟'
+        }
+    }
+    else {
+        Set-SshOff
+        Write-Ok 'GUI 透過 SSH：關閉（不開 SSH 埠）'
+    }
+}
+$SshPort = Get-EnvValue 'TESTDUMMY_SSH_PORT'
+if (-not $SshPort) { $SshPort = $DefaultSshPort }
+if ((Test-SshOn) -and (((Get-AdminKeyCount) -eq 0) -or -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $SshHostKey)))) {
+    Stop-Setup "GUI 透過 SSH 已開啟，但 $SshKeys 沒有管理金鑰或缺少 $SshHostKey。請執行 .\setup.ps1 選「設定」。"
+}
+
 # ---- 啟動 ---------------------------------------------------------------------------
 Write-Host ''
 if ($Mode -eq 'setup' -and -not (Test-Yes '現在啟動（或重啟）服務嗎？' 'Y')) {
@@ -346,6 +488,10 @@ else {
     # 在舊容器移除之前檢查：埠號被占用時 compose up 會在舊容器移除後才失敗，服務就停著了
     $holder = Get-PortHolder ([int]$Port) $Bind
     if ($holder) { Stop-Setup "埠號 $Port 在 $Bind 上已被 ${holder} 使用。服務沒有被變更。請釋放該埠，或執行 .\setup.ps1 選「設定」換一個埠號。" }
+    if (Test-SshOn) {
+        $holder = Get-PortHolder ([int]$SshPort) $Bind
+        if ($holder) { Stop-Setup "SSH 埠號 $SshPort 在 $Bind 上已被 ${holder} 使用。服務沒有被變更。請釋放該埠，或執行 .\setup.ps1 選「設定」換一個埠號。" }
+    }
     & docker compose up -d --build --force-recreate
     if ($LASTEXITCODE -ne 0) { Stop-Setup "docker compose up 失敗（exit code $LASTEXITCODE）" }
     Write-Host -NoNewline '  等待服務就緒 '
@@ -384,6 +530,10 @@ if ($started) { Write-Host "  埠號：   $Port" -ForegroundColor White }
 else { Write-Host "  埠號：   $Port（服務啟動後）" -ForegroundColor White }
 Write-Host "  綁定位址：$Bind"
 Write-Host "  MCP 網址：$url"
+if (Test-SshOn) {
+    Write-Host "  GUI SSH： ${server}:$SshPort，主機金鑰 $(Get-KeyFingerprint ((& ssh-keygen -y -f (Join-Path $PSScriptRoot $SshHostKey)) -join ''))"
+    Write-Host '            GUI 第一次連線時，請確認它顯示的指紋與這裡相同'
+}
 
 if ($Mode -ne 'setup') { exit 0 }
 
