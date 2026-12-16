@@ -82,3 +82,15 @@
 - 測試實例 `testdummy-263` 已停止。
 - 原因（mineflayer#4189）：26.3 起伺服器每個 client tick 只接受一個位置封包，收到 `client_tick_end` 才重置；mineflayer 4.39.0 不送 `tick_end`。上游 master 已修（#4137），npm 還沒發佈。
 - 加上 `tick-end` patch 後實測（經 BotRegistry 整個流程）：26.3 上 bot 停留 12 秒以上沒被踢、可走路、跳躍、送指令；不開 patch 約 1.3 秒被踢。26.2（bettergui-vl）開 patch 也正常。Docker 建置與 image 內載入 patch 也確認過。
+
+## 動物互動與拉桿、按鈕（2026-12-16，bettergui-vl：Folia 26.2 + Via，bot 以 26.1 連線，生存模式）
+
+以 `hold-item` 拿物品，再 `interact-entity`（右鍵）或 `interact-block`；伺服器端以 `execute if entity ... nbt=` 確認。
+
+- 餵食：小麥餵牛、胡蘿蔔餵豬，各扣 1 個；豬的 `InLove` 非 0。
+- 剪羊毛：羊 `Sheared:1b`，bot 2 格內自動撿起 2 個白色羊毛（地上不會留下掉落物）。
+- 擠奶：空桶變成牛奶桶。
+- 蘑菇湯：碗變成蘑菇湯。
+- 拉桿：右鍵兩次，`powered` true → false。
+- 石按鈕：右鍵後 `powered=true`，約 1 秒後自動回到 false。
+- `interact-entity` 的回傳結果看不出物品變化，要另外 `list-inventory`。
