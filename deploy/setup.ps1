@@ -381,6 +381,34 @@ function Set-ReadOnly([string]$Path) {
     $item.Attributes = $item.Attributes -bor [System.IO.FileAttributes]::ReadOnly
 }
 function Set-SshOff { Set-EnvValue 'COMPOSE_PATH_SEPARATOR' ':'; Set-EnvValue 'COMPOSE_FILE' 'docker-compose.yml' }
+# 列出清單讓使用者一次勾選，回傳選到的索引（從 0 起）。$On 是預設勾選的索引；直接 Enter 保留預設
+function Select-Many([string]$Title, [string[]]$Items, [int[]]$On) {
+    if ($Items.Count -eq 0) { return @() }
+    $def = @()
+    for ($i = 0; $i -lt $Items.Count; $i++) {
+        $mark = if ($On -contains $i) { '[x]' } else { '[ ]' }
+        if ($On -contains $i) { $def += ($i + 1) }
+        Write-Host "    $mark $($i + 1)) $($Items[$i])"
+    }
+    $defText = if ($def.Count -gt 0) { $def -join ' ' } else { 'none' }
+    while ($true) {
+        $answer = Read-Host "  $Title：輸入編號（以空格分隔）、all 或 none [$defText]"
+        if (-not $answer) { $answer = $defText }
+        $answer = "$answer".Trim().ToLowerInvariant()
+        if ($answer -eq 'none') { return @() }
+        if ($answer -eq 'all') { return @(0..($Items.Count - 1)) }
+        $picked = @(); $ok = $true
+        foreach ($t in ($answer -split '[\s,]+' | Where-Object { $_ })) {
+            $n = 0
+            if ([int]::TryParse($t, [ref]$n) -and $n -ge 1 -and $n -le $Items.Count) {
+                if ($picked -notcontains ($n - 1)) { $picked += ($n - 1) }
+            }
+            else { $ok = $false }
+        }
+        if ($ok) { return $picked }
+        Write-Warn "請輸入 1 到 $($Items.Count) 的編號、all 或 none。"
+    }
+}
 
 if ($Mode -eq 'setup') {
     Write-Bold '4/4  桌面 GUI（SSH）'
@@ -427,11 +455,17 @@ if ($Mode -eq 'setup') {
             [void]$cands.Add(@{ Key = $key; Src = $s.Src; Cur = $s.Cur })
         }
         $selected = @()
-        foreach ($c in $cands) {
+        $items = @(); $on = @()
+        for ($i = 0; $i -lt $cands.Count; $i++) {
+            $c = $cands[$i]
             $parts = $c.Key -split ' ', 3
             $comment = if ($parts.Count -ge 3) { $parts[2] } else { '（無註解）' }
-            $d = if ($c.Cur) { 'Y' } else { 'N' }
-            if (Test-Yes "允許 $($c.Src)：$($parts[0] -replace '^ecdsa-sha2-', '') $comment $(Get-KeyFingerprint $c.Key)？" $d) { $selected += $c.Key }
+            $items += "$($c.Src)：$($parts[0] -replace '^ecdsa-sha2-', '') $comment $(Get-KeyFingerprint $c.Key)"
+            if ($c.Cur) { $on += $i }
+        }
+        if ($items.Count -gt 0) {
+            Write-Host '  勾選可以連線的金鑰；[x] 是目前已允許的。'
+            foreach ($i in (Select-Many '管理金鑰' $items $on)) { $selected += $cands[$i].Key }
         }
         while (Test-Yes '要貼上另一把公鑰嗎？' 'N') {
             $key = Get-KeyLine (Read-Host '  公鑰（一行，例如 ssh-ed25519 AAAA... name@pc）')

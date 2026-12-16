@@ -1,6 +1,6 @@
 # Deployment and operations
 
-> Last modified: 2026-12-17 | Base commit: `3ad29b3`
+> Last modified: 2026-12-17 | Base commit: `388142c`
 
 English | [繁體中文](zh-tw/DEPLOY.md)
 
@@ -43,7 +43,7 @@ The script:
 2. Generates `secrets/token` (32 random bytes, hex).
 3. Asks for the bind address (default `0.0.0.0`, all interfaces; you can also pick one of this host's IPs, or `127.0.0.1` for local use only) and the port (default `3400`), and writes them to `.env`. If the port is taken by another container or program, it asks for another one.
 4. Asks whether to keep the pure defaults or which patches for upstream bugs to enable (see `patches` below), and writes the answer to `config.conf`. A new install suggests enabling them.
-5. Asks whether the desktop GUI may connect over SSH (default no). If so: the SSH port (default `3401`) and which admin keys to allow, from the `authorized_keys` files of this host's users (Windows: the current user's `.ssh\*.pub`) or pasted; then it creates the host key. Needs `ssh-keygen`. See [ADMIN-SSH.md](ADMIN-SSH.md).
+5. Asks whether the desktop GUI may connect over SSH (default no). If so: the SSH port (default `3401`) and which admin keys to allow, picked from one numbered list (already allowed keys start checked; in a terminal with gum, space toggles a key) of the keys in the `authorized_keys` files of this host's users (Windows: the current user's `.ssh\*.pub`), then lets you paste more keys; then it creates the host key. Needs `ssh-keygen`. See [ADMIN-SSH.md](ADMIN-SSH.md).
 6. Linux/macOS: makes uid 10001 the owner of `secrets/` and `ssh/`, and sets the token and key files to mode 400.
 7. Checks that the ports are free, runs `docker compose up -d --build --force-recreate`, and waits until `/health` answers.
 8. Shows the port, bind address and MCP URL, and the GUI's SSH address and host key fingerprint when that channel is on (`upgrade` shows them too).

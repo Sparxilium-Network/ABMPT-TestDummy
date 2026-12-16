@@ -219,6 +219,52 @@ choose() {
   done
 }
 
+# choose_many "Title" "Text" ON DESC [ON DESC ...] -> prints the 0-based indexes picked, one per
+# line. ON is 1 for items picked by default. Enter keeps the defaults.
+choose_many() {
+  local title=$1 text=$2 answer i n line ok
+  shift 2
+  local -a ons=() descs=() picked=()
+  while [ $# -gt 0 ]; do ons+=("$1"); descs+=("$((${#descs[@]} + 1))) ${2//,/;}"); shift 2; done
+  [ ${#descs[@]} -gt 0 ] || return 0
+  if [ -n "$TUI" ]; then
+    local sel=
+    for i in "${!descs[@]}"; do [ -n "${ons[$i]}" ] && sel+="${sel:+,}${descs[$i]}"; done
+    say "$text"
+    answer=$(gum choose --no-limit --header "$title (space toggles, Enter confirms)" \
+      ${sel:+--selected "$sel"} "${descs[@]}") || cancelled
+    n=0
+    while IFS= read -r line; do
+      for i in "${!descs[@]}"; do [ "${descs[$i]}" = "$line" ] && { printf '%s\n' "$i"; n=$((n + 1)); }; done
+    done <<< "$answer"
+    answered "$title:" "$n picked"
+    return 0
+  fi
+  [ -n "$text" ] && printf '%s\n' "$text" | sed 's/^/  /' >&2
+  local def=
+  for i in "${!descs[@]}"; do
+    if [ -n "${ons[$i]}" ]; then printf '    [x] %s\n' "${descs[$i]}" >&2; def+="${def:+ }$((i + 1))"
+    else printf '    [ ] %s\n' "${descs[$i]}" >&2; fi
+  done
+  while true; do
+    read -rp "  $title - numbers separated by spaces, 'all' or 'none' [${def:-none}]: " answer || answer=
+    answer=${answer:-${def:-none}}
+    answer=${answer//,/ }
+    case $answer in
+      none) return 0 ;;
+      all) for i in "${!descs[@]}"; do printf '%s\n' "$i"; done; return 0 ;;
+    esac
+    ok=1; picked=()
+    for n in $answer; do
+      if [[ $n =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] && [ "$n" -le ${#descs[@]} ]; then
+        [[ " ${picked[*]-} " == *" $((n - 1)) "* ]] || picked+=("$((n - 1))")
+      else ok=; fi
+    done
+    if [ -n "$ok" ]; then [ ${#picked[@]} -eq 0 ] || printf '%s\n' "${picked[@]}"; return 0; fi
+    warn "Enter numbers from 1 to ${#descs[@]}, 'all' or 'none'." >&2
+  done
+}
+
 command -v docker >/dev/null || fail "docker not found"
 docker info >/dev/null 2>&1 || fail "The Docker daemon is not running"
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 (docker compose) is required"
@@ -565,10 +611,11 @@ SSH uses ML-KEM key exchange (mlkem768x25519-sha256); supported keys: Ed25519, E
     fi
     [ ${#klines[@]} -gt 0 ] || warn "No supported key in the authorized_keys files of this host's users."
     selected=()
-    for i in "${!klines[@]}"; do
-      d=N; [ -n "${kcur[$i]}" ] && d=Y
-      if ask_yes "Allow ${kdescs[$i]}?" "$d"; then selected+=("${klines[$i]}"); fi
-    done
+    pickargs=()
+    for i in "${!klines[@]}"; do pickargs+=("${kcur[$i]}" "${kdescs[$i]}"); done
+    picks=$(choose_many "Admin keys" "Pick the keys that may connect; [x] = allowed now." \
+      ${pickargs[@]+"${pickargs[@]}"}) || exit 1
+    for i in $picks; do selected+=("${klines[$i]}"); done
     while ask_yes "Add another public key by pasting it?" N; do
       pasted=$(ask_text "Public key (one line, e.g. ssh-ed25519 AAAA... name@pc)" "")
       key=$(printf '%s' "$pasted" | grep -oE "$KEY_RE" || true)

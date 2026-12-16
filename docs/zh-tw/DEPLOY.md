@@ -1,6 +1,6 @@
 # 部署與維運
 
-> 最後修改：2026-12-17 ｜ 基於 commit：`3ad29b3`
+> 最後修改：2026-12-17 ｜ 基於 commit：`388142c`
 
 [English](../DEPLOY.md) | 繁體中文
 
@@ -43,7 +43,7 @@ sudo ./setup.sh               # Windows：.\setup.ps1
 2. 產生 `secrets/token`（隨機 32 位元組，hex）。
 3. 詢問綁定位址（預設 `0.0.0.0`，即所有介面；也可以選這台主機的某個 IP，或 `127.0.0.1` 只給本機用）與埠號（預設 `3400`），寫進 `.env`。埠號已被其他容器或程式占用時會要求換一個。
 4. 詢問要維持純預設，還是啟用哪些修正上游問題的 patch（見下方的 `patches`），寫進 `config.conf`。新安裝時預設建議啟用。
-5. 詢問是否允許桌面 GUI 透過 SSH 連線（預設否）。允許時會詢問 SSH 埠號（預設 `3401`）和要允許哪些管理金鑰：可以從這台主機各使用者的 `authorized_keys`（Windows：目前使用者的 `.ssh\*.pub`）選，也可以貼上；接著建立主機金鑰。需要 `ssh-keygen`。見 [ADMIN-SSH.md](ADMIN-SSH.md)。
+5. 詢問是否允許桌面 GUI 透過 SSH 連線（預設否）。允許時會詢問 SSH 埠號（預設 `3401`）和要允許哪些管理金鑰：setup 會把這台主機各使用者 `authorized_keys`（Windows：目前使用者的 `.ssh\*.pub`）裡的金鑰列成一份編號清單，一次勾選（已允許的金鑰預設勾選；終端機有 gum 時用空白鍵切換），之後還可以再貼上其他公鑰；接著建立主機金鑰。需要 `ssh-keygen`。見 [ADMIN-SSH.md](ADMIN-SSH.md)。
 6. Linux／macOS：把 `secrets/` 和 `ssh/` 的擁有者設成 uid 10001，token 與金鑰檔權限設成 400。
 7. 確認埠號沒有被占用，再執行 `docker compose up -d --build --force-recreate`，等到 `/health` 回應為止。
 8. 顯示埠號、綁定位址與 MCP 網址；開啟 GUI 通道時也顯示 SSH 位址與主機金鑰指紋（`upgrade` 也會顯示）。
