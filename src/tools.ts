@@ -534,12 +534,7 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
 
 /** What both channels show of an account; never tokens or sign-in codes. */
 export function accountSummary(a: AccountView) {
-  return {
-    alias: a.alias,
-    status: a.status,
-    ...(a.name ? { name: a.name, uuid: a.uuid } : {}),
-    ...(a.error ? { error: a.error } : {}),
-  };
+  return { name: a.name, uuid: a.uuid, status: a.status, ...(a.error ? { error: a.error } : {}) };
 }
 
 export function describeEntry(entry: BotEntry, idleTimeoutMs: number) {
@@ -570,8 +565,8 @@ function registerBotTools(server: McpServer, registry: BotRegistry): void {
     {
       description:
         'Create a test bot that joins a Minecraft server and wait until it has spawned. By default it logs in in offline ' +
-        'mode with the given username. With "account" (see account-list) it logs in with that Microsoft account instead ' +
-        '(works on online-mode servers) and its name is the account\'s in-game name. The name identifies the bot in ' +
+        'mode with the given username. With "account" (an in-game name from account-list) it logs in with that Microsoft ' +
+        'account instead (works on online-mode servers), and username can be left out. The name identifies the bot in ' +
         'every other tool ("bot" parameter). Bots are shared by all clients, and another client joining the same server ' +
         'with the same name kicks this bot, so pick a distinctive name.' +
         idleNote,
@@ -583,7 +578,7 @@ function registerBotTools(server: McpServer, registry: BotRegistry): void {
           .regex(/^[A-Za-z0-9_]{3,16}$/)
           .optional()
           .describe('Player name, 3-16 chars of [A-Za-z0-9_]. Required unless "account" is given.'),
-        account: z.string().max(32).optional().describe('Alias of a pool account from account-list (online-mode login).'),
+        account: z.string().max(36).optional().describe('In-game name (or UUID) of a pool account from account-list, for an online-mode login.'),
         version: z.string().max(20).optional().describe('Minecraft version, e.g. "26.1". Default: auto-detect.'),
         timeoutMs: z.number().int().min(1000).max(60_000).optional().describe('How long to wait for spawn. Default 20000.'),
       },
@@ -627,7 +622,7 @@ function registerBotTools(server: McpServer, registry: BotRegistry): void {
     'account-list',
     {
       description:
-        'List the Microsoft accounts bots can join with (bot-create "account"): alias, in-game name, UUID, status and ' +
+        'List the Microsoft accounts bots can join with (bot-create "account"): in-game name, UUID, status and ' +
         'the bots using each one. Status "ok" means usable. Accounts are added and signed in by an admin in the desktop GUI.',
       inputSchema: {},
     },
@@ -637,7 +632,7 @@ function registerBotTools(server: McpServer, registry: BotRegistry): void {
       return json({
         accounts: store.list().map((a) => ({
           ...accountSummary(a),
-          usedBy: registry.usingAccount(a.alias).map((e) => ({ bot: e.name, server: `${e.manager.config.host}:${e.manager.config.port}`, state: e.manager.state })),
+          usedBy: registry.usingAccount(a.uuid).map((e) => ({ bot: e.name, server: `${e.manager.config.host}:${e.manager.config.port}`, state: e.manager.state })),
         })),
       });
     },

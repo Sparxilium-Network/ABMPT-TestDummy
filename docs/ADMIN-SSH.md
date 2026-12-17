@@ -1,6 +1,6 @@
 # Admin channel (SSH) for the desktop GUI
 
-> Last modified: 2026-12-17 | Base commit: `3c5feec`
+> Last modified: 2026-12-17 | Base commit: `6ed55e6`
 
 English | [繁體中文](zh-tw/ADMIN-SSH.md)
 
@@ -48,13 +48,12 @@ The admin channel does not count as using a bot: none of these tools changes a b
 
 | Tool | Parameters | Result |
 |---|---|---|
-| `bot-list` | none | Same as the AI tool `bot-list`: `{ maxBots, idleTimeoutMinutes, bots: [...] }`, each bot with `bot`, `server`, `state`, `lastMessageId`, `lastError`, `lastDisconnectReason`, `createdAt`, `lastUsed`, `removedIfIdleUntil` |
+| `bot-list` | none | Same as the AI tool `bot-list`: `{ maxBots, idleTimeoutMinutes, bots: [...] }`, each bot with `bot`, `server`, `state`, `lastMessageId`, `lastError`, `lastDisconnectReason`, `createdAt`, `lastUsed`, `removedIfIdleUntil`, and `account` (the account UUID) for a bot that joined with a pool account |
 | `bot-log` | `bot` (name, case-insensitive); `sinceId` (default 0); `limit` (1–500, default 100); `types` (array of message types, see the [message log](MCP-TOOLS.md#message-log)); `format` (`plain` or `tagged`) | The bot's message log after `sinceId`, like `read-chat`, starting with `lastId=<n>`. Pass the last id as `sinceId` next time to read only new messages |
 | `bot-remove` | `bot` | Disconnects the bot and deletes it; AI clients that use it get "No bot named ..." |
-| `account-list` | none | `{ accounts: [...] }`, each with `alias`, `status` (`ok`, `pending`, `failed`, `needs-login`), `name`, `uuid`, `error`, `addedAt`, `lastLoginAt`, `usedBy` (bot names) and, while a sign-in is pending, `login` (same fields as the result of `account-add`) |
-| `account-add` | `alias` (1–32 chars of `a-z 0-9 _ -`, starting with a letter or digit) | Starts a Microsoft device-code sign-in for a new account: `{ alias, userCode, verificationUri, link, expiresAt }`. Show the code and the link; whoever signs in there with the account adds it. Poll `account-list` until the status is `ok` or `failed` |
-| `account-login` | `alias` | Signs an existing account in again (for `needs-login` or `failed`); same result as `account-add`. The old tokens stay until the new sign-in succeeds |
-| `account-remove` | `alias` | Deletes the account and its tokens, or cancels its pending sign-in. Bots using it are removed |
+| `account-list` | none | `{ accounts: [...], signIns: [...] }`. Each account has `name`, `uuid`, `status` (`ok` or `needs-login`), `error`, `addedAt`, `lastLoginAt` and `usedBy` (bot names). Each sign-in started with `account-add` has `id`, `status` (`pending` or `failed`), `startedAt`, and `login` (same fields as the result of `account-add`) while pending or `error` when failed |
+| `account-add` | none | Starts a Microsoft device-code sign-in: `{ id, userCode, verificationUri, link, expiresAt }`. Show the code and the link. Whichever Minecraft account signs in there is added, or, if it is already in the pool, gets fresh tokens (this is how a `needs-login` account is signed in again; the old tokens stay until the new sign-in succeeds). Poll `account-list` until the sign-in leaves `signIns` (the account shows up as `ok`) or shows `failed` |
+| `account-remove` | `account` (in-game name, UUID, or sign-in `id`) | Deletes the account and its tokens, removing the bots that use it; or drops a sign-in, cancelling it if it still waits |
 
 Errors are returned as tool results with `isError: true` and a message, the same as the AI tools.
 
@@ -62,9 +61,9 @@ Errors are returned as tool results with `isError: true` and a message, the same
 
 Microsoft accounts that bots can join servers with (online mode). Only this channel can add, sign in and remove accounts; AI clients can only list them (`account-list`) and pick one with `bot-create` `account`, and never see tokens or sign-in codes.
 
-- **Sign-in:** `account-add` asks Microsoft for a device code (the same flow and client ID as minecraft-protocol, via [prismarine-auth](https://github.com/PrismarineJS/prismarine-auth)). The user opens `link` and signs in; the service never sees the password. The code expires after about 15 minutes. At most 3 sign-ins can wait at once. The account must own Minecraft: Java Edition, and the same Minecraft account cannot be added under two aliases.
-- **Tokens:** prismarine-auth's token caches, stored as plain JSON in the Docker volume `accounts` (`/data/accounts/tokens/<alias>/`), readable only by the service user (folder 700, files 600). `/data/accounts/accounts.json` lists alias, name, UUID and times, no tokens. `docker compose down -v` deletes the volume.
-- **Bots:** a bot joins with the saved tokens, which refresh themselves. If they stop working (about 90 days unused, or access revoked in the Microsoft account), the bot stops retrying instead of asking for a new code, and the account shows `needs-login` until `account-login`.
+- **Sign-in:** `account-add` asks Microsoft for a device code (the same flow and client ID as minecraft-protocol, via [prismarine-auth](https://github.com/PrismarineJS/prismarine-auth)). The user opens `link` and signs in; the service never sees the password. The code expires after about 15 minutes. At most 3 sign-ins can wait at once. The account must own Minecraft: Java Edition. Accounts have no alias: tools use the in-game name or UUID, and a renamed account picks up its new name when it signs in again.
+- **Tokens:** prismarine-auth's token caches, stored as plain JSON in the Docker volume `accounts` (`/data/accounts/tokens/<uuid>/`), readable only by the service user (folder 700, files 600). `/data/accounts/accounts.json` lists name, UUID and times, no tokens. `docker compose down -v` deletes the volume.
+- **Bots:** a bot joins with the saved tokens, which refresh themselves. If they stop working (about 90 days unused, or access revoked in the Microsoft account), the bot stops retrying instead of asking for a new code, and the account shows `needs-login` until it signs in again with `account-add`.
 - **One bot per account:** bots are identified by name and an account always has the same name, so a second bot with the same account is refused. Servers kick the earlier session when the same account joins twice anyway.
 - Which servers an account may join is not limited.
 

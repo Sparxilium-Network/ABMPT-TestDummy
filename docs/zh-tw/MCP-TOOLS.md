@@ -1,6 +1,6 @@
 # MCP 工具一覽
 
-> 最後修改：2026-12-17 ｜ 基於 commit：`3c5feec`
+> 最後修改：2026-12-17 ｜ 基於 commit：`6ed55e6`
 
 [English](../MCP-TOOLS.md) | 繁體中文
 
@@ -30,7 +30,7 @@
 - **等待上線**：需要機器人在線的工具，會最多等 15 秒讓它上線，超過時間就回傳錯誤，並附上最後的錯誤原因。
 - **錯誤**：失敗時回傳 `isError: true`，內容以 `Error:` 開頭。
 - **正規表示式**：`match`／`expect` 使用 JavaScript 正規表示式，比對的是去掉顏色碼後的純文字。預設區分大小寫，可以用 `ignoreCase` 關閉。
-- **只支援離線模式**：機器人不接受密碼或 Microsoft 帳號。
+- **沒指定帳號時用離線模式**：機器人不接受密碼；`bot-create` 指定 `account` 時，用帳號池裡的 Microsoft 帳號登入。
 - **移動**：機器人不會走路或尋路，要換位置請用 `run-command` 執行 `tp <機器人> <x> <y> <z>`（機器人需要 tp 權限，例如先在控制台 `op` 它）。傳送後區塊和實體需要一點時間載入，剛傳送完就找不到方塊或實體時，稍等一下再試。保護插件可能擋下傳送（例如 Residence 領地的 `tp` 旗標），這時訊息紀錄會有插件的提示。
 - **觸及距離**：右鍵、挖掘、放置、攻擊都照真人玩家的距離限制：方塊 4.5 格（創造模式 5 格）、實體 3 格（創造模式 5 格），從眼睛算到目標的碰撞箱。超過時工具會回傳錯誤和實際距離，不會送出封包。
 - **顏色與格式**：會回傳訊息或文字的工具大多有選填的 `format` 參數，見下一節。
@@ -81,10 +81,10 @@ tagged:  <gold>[Shop] </gold><green>Bought! </green>Balance <yellow><bold>100</b
 
 | 工具 | 參數 | 說明 |
 |---|---|---|
-| `bot-create` | `host`、`username`、`port`（預設 25565）、`version`（預設自動偵測）、`account`、`timeoutMs`（預設 20000） | 建立機器人並連線，等到 spawn、附近區塊載入（最多再等 5 秒）才回傳。沒有 `account` 時以 `username` 用離線模式登入；有 `account`（`account-list` 裡的別名）時用該 Microsoft 帳號登入，可以進正版伺服器，機器人以帳號的遊戲名稱命名，可以不填 `username`。名稱重複、超過數量上限（預設 10）、或逾時沒有上線時回傳錯誤；沒有上線的機器人會被直接移除，不會留在背景重試。 |
+| `bot-create` | `host`、`username`、`port`（預設 25565）、`version`（預設自動偵測）、`account`、`timeoutMs`（預設 20000） | 建立機器人並連線，等到 spawn、附近區塊載入（最多再等 5 秒）才回傳。沒有 `account` 時以 `username` 用離線模式登入；有 `account`（`account-list` 裡的遊戲名稱或 UUID）時用該 Microsoft 帳號登入，可以進正版伺服器，機器人以帳號名稱命名，可以不填 `username`。名稱重複、超過數量上限（預設 10）、或逾時沒有上線時回傳錯誤；沒有上線的機器人會被直接移除，不會留在背景重試。 |
 | `bot-list` | — | 列出所有機器人：伺服器、狀態、建立與最後操作時間、預計回收時間，以及數量上限與閒置時間設定。 |
 | `bot-remove` | `bot` | 讓機器人離線並刪除它和它的訊息紀錄。 |
-| `account-list` | — | 列出機器人可以用來登入的帳號池帳號：`alias`、`status`（`ok` 可用；`pending`、`failed`、`needs-login` 不可用）、Java 角色的 `name` 和 `uuid`、`error`，以及 `usedBy`（正在用這個帳號的機器人）。不會顯示 token 或登入代碼。帳號由管理者在桌面 GUI 新增與登入（[ADMIN-SSH.md](ADMIN-SSH.md#帳號池)）。 |
+| `account-list` | — | 列出機器人可以用來登入的帳號池帳號：Java 角色的 `name` 和 `uuid`、`status`（`ok` 可用；`needs-login` 要等管理者重新登入後才能用）、`error`，以及 `usedBy`（正在用這個帳號的機器人）。不會顯示 token 或登入代碼。帳號由管理者在桌面 GUI 新增與登入（[ADMIN-SSH.md](ADMIN-SSH.md#帳號池)）。 |
 
 ## 狀態
 

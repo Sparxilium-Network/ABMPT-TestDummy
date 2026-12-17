@@ -6,11 +6,9 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { BotRegistry } from './bot-registry.js';
 import { accountSummary, describeEntry } from './tools.js';
-import { ALIAS_RE } from './accounts.js';
 import { fail, formatEntries, formatSchema, json, ok, textOptions, typesSchema } from './tool-kit.js';
 
 const botName = z.string().min(1).max(16).describe('Bot username.');
-const alias = z.string().regex(ALIAS_RE).describe('Account alias: 1-32 chars of [a-z0-9_-], starting with a letter or digit.');
 
 export function registerAdminTools(server: McpServer, registry: BotRegistry): void {
   const idle = registry.options.idleTimeoutMs;
@@ -62,73 +60,73 @@ export function registerAdminTools(server: McpServer, registry: BotRegistry): vo
 
   const accounts = registry.options.accounts;
   const noPool = () => fail(new Error('The account pool is not set up on this service (TESTDUMMY_ACCOUNTS_DIR).'));
+  const iso = (t: number) => new Date(t).toISOString();
 
   server.registerTool(
     'account-list',
     {
       description:
-        'List the pool accounts with status (ok, pending, failed, needs-login), in-game name, UUID, last sign-in, the bots ' +
-        'using each one and, while a sign-in is pending, the code to enter. Poll this after account-add or account-login.',
+        'List the pool accounts (status ok or needs-login, in-game name, UUID, times, bots using each one) and the ' +
+        'sign-ins started with account-add (pending with the code to enter, or failed with the reason). Poll this after account-add.',
       inputSchema: {},
     },
     async () => {
       if (!accounts) return noPool();
       return json({
-        accounts: accounts.list(true).map((a) => ({
+        accounts: accounts.list().map((a) => ({
           ...accountSummary(a),
-          ...(a.addedAt ? { addedAt: new Date(a.addedAt).toISOString(), lastLoginAt: new Date(a.lastLoginAt!).toISOString() } : {}),
-          ...(a.login ? { login: { ...a.login, expiresAt: new Date(a.login.expiresAt).toISOString() } } : {}),
-          usedBy: registry.usingAccount(a.alias).map((e) => e.name),
+          addedAt: iso(a.addedAt),
+          lastLoginAt: iso(a.lastLoginAt),
+          usedBy: registry.usingAccount(a.uuid).map((e) => e.name),
+        })),
+        signIns: accounts.listSignIns().map((s) => ({
+          ...s,
+          startedAt: iso(s.startedAt),
+          ...(s.login ? { login: { ...s.login, expiresAt: iso(s.login.expiresAt) } } : {}),
         })),
       });
     },
   );
 
-  const startLogin = (relogin: boolean) => async ({ alias: name }: { alias: string }) => {
-    if (!accounts) return noPool();
-    try {
-      const p = await accounts.startLogin(name, relogin);
-      return json({ ...p, expiresAt: new Date(p.expiresAt).toISOString() });
-    } catch (e) {
-      return fail(e);
-    }
-  };
-
   server.registerTool(
     'account-add',
     {
       description:
-        'Add a Microsoft account under a new alias. Returns a code and a link: open the link (or verificationUri and ' +
-        'enter userCode) and sign in with the account before expiresAt. The account must own Minecraft: Java Edition. ' +
-        'Then poll account-list until the status is ok or failed.',
-      inputSchema: { alias },
+        'Start a Microsoft sign-in. Returns { id, userCode, verificationUri, link, expiresAt }: open the link (or ' +
+        'verificationUri and enter userCode) and sign in before expiresAt with an account that owns Minecraft: Java ' +
+        'Edition. That account is added, or gets fresh tokens if it is already in the pool (this is how an account in ' +
+        'status needs-login is signed in again). Then poll account-list: the sign-in disappears from signIns and the ' +
+        'account shows up as ok, or the sign-in shows as failed.',
+      inputSchema: {},
     },
-    startLogin(false),
-  );
-
-  server.registerTool(
-    'account-login',
-    {
-      description:
-        'Sign an existing account in again (status needs-login or failed). Same result as account-add; the old tokens ' +
-        'are kept until the new sign-in succeeds.',
-      inputSchema: { alias },
+    async () => {
+      if (!accounts) return noPool();
+      try {
+        const p = await accounts.startLogin();
+        return json({ ...p, expiresAt: iso(p.expiresAt) });
+      } catch (e) {
+        return fail(e);
+      }
     },
-    startLogin(true),
   );
 
   server.registerTool(
     'account-remove',
     {
-      description: 'Delete an account and its saved tokens, or cancel its pending sign-in. Bots using it are removed too.',
-      inputSchema: { alias },
+      description:
+        'Delete an account (by in-game name or UUID) and its saved tokens, removing the bots that use it; or drop a ' +
+        'sign-in by its id (cancelling it if it still waits for the code).',
+      inputSchema: { account: z.string().min(1).max(36).describe('In-game name, UUID, or sign-in id.') },
     },
-    async ({ alias: name }) => {
+    async ({ account }) => {
       if (!accounts) return noPool();
-      const bots = registry.usingAccount(name).map((e) => e.name);
+      const rec = accounts.find(account);
+      const bots = rec ? registry.usingAccount(rec.uuid).map((e) => e.name) : [];
+      const removed = accounts.remove(account);
+      if (!removed) return fail(new Error(`No account or sign-in "${account}".`));
+      if ('signIn' in removed) return ok(`Removed sign-in ${removed.signIn}.`);
       for (const b of bots) registry.remove(b, 'its account was removed by an admin');
-      if (!accounts.remove(name)) return fail(new Error(`No account "${name}".`));
-      return ok(`Removed account ${name}.` + (bots.length ? ` Removed bots: ${bots.join(', ')}.` : ''));
+      return ok(`Removed account ${removed.account.name}.` + (bots.length ? ` Removed bots: ${bots.join(', ')}.` : ''));
     },
   );
 }

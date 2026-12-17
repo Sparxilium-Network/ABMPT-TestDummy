@@ -28,7 +28,7 @@ export interface BotOptions {
   plugins: Record<string, MineflayerPlugin>;
   /** Online-mode login with a pool account (src/accounts.ts); undefined = offline mode. */
   account?: {
-    alias: string;
+    uuid: string;
     /** mineflayer auth options from AccountStore.botAuth. */
     options: Record<string, unknown>;
     /** The saved sign-in stopped working; the bot stops reconnecting. */
@@ -89,7 +89,7 @@ export class BotManager {
 
     const { host, port, username, version, account } = this.config;
     this.logger.info(
-      `Connecting to ${host}:${port} as ${username}` + (account ? ` (account ${account.alias})` : '') + (version ? ` (version ${version})` : ''),
+      `Connecting to ${host}:${port} as ${username}` + (account ? ' (pool account)' : '') + (version ? ` (version ${version})` : ''),
     );
     this._state = 'connecting';
     this._lastDisconnectReason = null;

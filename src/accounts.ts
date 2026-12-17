@@ -5,18 +5,20 @@
 // tools can list them and pick one in bot-create, but never see tokens or sign-in codes.
 //
 // Tokens are prismarine-auth's JSON caches, stored as plain files that only the service user can
-// read (dir 700, files 600) in <dir>/tokens/<alias>/. The user decided against extra encryption
+// read (dir 700, files 600) in <dir>/tokens/<uuid>/. The user decided against extra encryption
 // (the key would live on the same host). The index <dir>/accounts.json holds no secrets.
 import { createRequire } from 'node:module';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import type { Logger } from './logger.js';
 
 const require = createRequire(import.meta.url);
 
-export const ALIAS_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 /** Sign-ins that may wait for a code at the same time. */
 const MAX_PENDING = 3;
+/** Failed sign-ins kept for the admin to see. */
+const MAX_FAILED = 10;
 /** Marks the error a bot gets when its account has to be signed in again; BotManager stops retrying on it. */
 export const NEEDS_LOGIN = 'needs to be signed in again';
 
@@ -25,19 +27,24 @@ const AUTH_TITLE = '00000000441cc96b'; // Titles.MinecraftNintendoSwitch
 const AUTH_OPTIONS = { authTitle: AUTH_TITLE, deviceType: 'Nintendo', flow: 'live' as const };
 const CACHE_NAMES = new Set(['live', 'sisu', 'msal', 'xbl', 'bed', 'mca', 'mcs', 'pfb']);
 
+/** An account is identified by its Minecraft UUID; tools refer to it by in-game name or UUID. */
 export interface AccountRecord {
-  alias: string;
-  /** In-game name and UUID of the Java profile, from the last sign-in. */
-  name: string;
   uuid: string;
+  /** In-game name of the Java profile, from the last sign-in. */
+  name: string;
   addedAt: number;
   lastLoginAt: number;
 }
 
-export type AccountStatus = 'ok' | 'pending' | 'failed' | 'needs-login';
+export interface AccountView extends AccountRecord {
+  /** ok = usable; needs-login = the saved sign-in stopped working. */
+  status: 'ok' | 'needs-login';
+  error?: string;
+}
 
 export interface LoginPrompt {
-  alias: string;
+  /** Sign-in id (account-remove cancels it). */
+  id: string;
   userCode: string;
   verificationUri: string;
   /** Opens the sign-in page with the code filled in. */
@@ -45,13 +52,15 @@ export interface LoginPrompt {
   expiresAt: number;
 }
 
-export interface AccountView extends Partial<AccountRecord> {
-  alias: string;
-  status: AccountStatus;
-  /** Why the last sign-in or connection failed. */
-  error?: string;
-  /** Only for the admin channel: the code to enter while a sign-in is pending. */
+/** A sign-in started with account-add: waiting for the code, or failed. Admin channel only. */
+export interface SignInView {
+  id: string;
+  status: 'pending' | 'failed';
+  startedAt: number;
+  /** While pending. */
   login?: LoginPrompt;
+  /** When failed. */
+  error?: string;
 }
 
 export interface CacheLike {
@@ -74,13 +83,13 @@ export interface AuthFlowLike {
   /** Stops waiting for the user to enter the code. */
   cancel(): void;
 }
-export type AuthFlowFactory = (alias: string, cache: CacheFactory, onCode: (code: DeviceCode) => void) => AuthFlowLike;
+export type AuthFlowFactory = (id: string, cache: CacheFactory, onCode: (code: DeviceCode) => void) => AuthFlowLike;
 
-const defaultFlowFactory: AuthFlowFactory = (alias, cache, onCode) => {
+const defaultFlowFactory: AuthFlowFactory = (id, cache, onCode) => {
   const { Authflow } = require('prismarine-auth') as {
     Authflow: new (u: string, c: CacheFactory, o: object, cb: (r: DeviceCode) => void) => AuthFlowLike & { msa?: { polling: boolean } };
   };
-  const flow = new Authflow(alias, cache, AUTH_OPTIONS, onCode);
+  const flow = new Authflow(id, cache, AUTH_OPTIONS, onCode);
   return {
     getMinecraftJavaToken: (o) => flow.getMinecraftJavaToken(o),
     cancel: () => {
@@ -136,17 +145,25 @@ function cacheFactory(dir: string): CacheFactory {
   };
 }
 
-interface Pending {
+interface SignIn {
+  id: string;
+  startedAt: number;
   prompt: LoginPrompt | null;
-  flow: AuthFlowLike;
+  flow: AuthFlowLike | null;
   cancelled: boolean;
+  error?: string;
+}
+
+/** Accepts the name, or the UUID with or without dashes. */
+function normUuid(s: string): string {
+  return s.toLowerCase().replace(/-/g, '');
 }
 
 export class AccountStore {
-  private records = new Map<string, AccountRecord>();
-  private readonly pending = new Map<string, Pending>();
-  /** Last failure per alias (sign-in or connection), cleared by a successful sign-in. */
-  private readonly errors = new Map<string, { status: 'failed' | 'needs-login'; message: string }>();
+  private readonly records = new Map<string, AccountRecord>();
+  private readonly signIns = new Map<string, SignIn>();
+  /** Accounts whose saved sign-in stopped working, cleared by a new sign-in. */
+  private readonly needsLogin = new Set<string>();
 
   constructor(
     readonly dir: string,
@@ -161,18 +178,25 @@ export class AccountStore {
   private get indexFile(): string {
     return join(this.dir, 'accounts.json');
   }
-  private tokenDir(alias: string, staging = false): string {
-    return join(this.dir, 'tokens', staging ? `${alias}.signin` : alias);
+  private tokenDir(uuid: string): string {
+    return join(this.dir, 'tokens', normUuid(uuid));
+  }
+  private stagingDir(id: string): string {
+    return join(this.dir, 'tokens', `${id}.signin`);
   }
 
   private load(): void {
-    if (!existsSync(this.indexFile)) return;
-    const data = JSON.parse(readFileSync(this.indexFile, 'utf8')) as { accounts?: AccountRecord[] };
-    for (const r of data.accounts ?? []) {
-      if (ALIAS_RE.test(r.alias)) this.records.set(r.alias, r);
+    // Sign-ins that were still running when the service stopped.
+    for (const f of readdirSync(join(this.dir, 'tokens'))) {
+      if (f.endsWith('.signin')) rmSync(join(this.dir, 'tokens', f), { recursive: true, force: true });
     }
-    // A sign-in that was still running when the service stopped.
-    for (const r of this.records.values()) rmSync(this.tokenDir(r.alias, true), { recursive: true, force: true });
+    if (!existsSync(this.indexFile)) return;
+    const data = JSON.parse(readFileSync(this.indexFile, 'utf8')) as { accounts?: Partial<AccountRecord>[] };
+    for (const r of data.accounts ?? []) {
+      if (typeof r.uuid === 'string' && /^[0-9a-f]{32}$/.test(normUuid(r.uuid)) && typeof r.name === 'string') {
+        this.records.set(normUuid(r.uuid), { uuid: r.uuid, name: r.name, addedAt: r.addedAt ?? 0, lastLoginAt: r.lastLoginAt ?? 0 });
+      }
+    }
   }
 
   private save(): void {
@@ -180,154 +204,173 @@ export class AccountStore {
     writePrivate(this.indexFile, JSON.stringify({ accounts }, null, 2) + '\n');
   }
 
-  /** Accounts and sign-ins in progress. `admin` adds the sign-in code of pending sign-ins. */
-  list(admin = false): AccountView[] {
-    // A failed first sign-in has no record yet but stays listed (with its error) until removed or retried.
-    const aliases = new Set([...this.records.keys(), ...this.pending.keys(), ...this.errors.keys()]);
-    return [...aliases].sort().map((alias) => this.view(alias, admin));
+  /** Signed-in accounts, oldest first. */
+  list(): AccountView[] {
+    return [...this.records.values()]
+      .sort((a, b) => a.addedAt - b.addedAt)
+      .map((r) => this.view(r));
   }
 
-  view(alias: string, admin = false): AccountView {
-    const rec = this.records.get(alias);
-    const p = this.pending.get(alias);
-    const err = this.errors.get(alias);
-    const status: AccountStatus = p ? 'pending' : err ? err.status : rec ? 'ok' : 'failed';
-    const out: AccountView = { ...(rec ?? {}), alias, status };
-    if (err && !p) out.error = err.message;
-    if (admin && p?.prompt) out.login = p.prompt;
-    return out;
+  /** Sign-ins waiting for their code or failed (admin channel only). */
+  listSignIns(): SignInView[] {
+    return [...this.signIns.values()]
+      .sort((a, b) => a.startedAt - b.startedAt)
+      .map((s) => ({
+        id: s.id,
+        status: s.error === undefined ? 'pending' : 'failed',
+        startedAt: s.startedAt,
+        ...(s.error === undefined && s.prompt ? { login: s.prompt } : {}),
+        ...(s.error !== undefined ? { error: s.error } : {}),
+      }));
+  }
+
+  private view(r: AccountRecord): AccountView {
+    const key = normUuid(r.uuid);
+    return this.needsLogin.has(key)
+      ? { ...r, status: 'needs-login', error: 'The saved sign-in no longer works; sign the account in again with account-add.' }
+      : { ...r, status: 'ok' };
+  }
+
+  /** Finds an account by in-game name (case-insensitive) or UUID. */
+  find(ref: string): AccountRecord | undefined {
+    const byUuid = this.records.get(normUuid(ref));
+    if (byUuid) return byUuid;
+    const lower = ref.toLowerCase();
+    return [...this.records.values()].find((r) => r.name.toLowerCase() === lower);
   }
 
   /** The account a bot may use, or an error explaining why not. */
-  require(alias: string): AccountRecord {
-    const rec = this.records.get(alias);
+  require(ref: string): AccountRecord {
+    const rec = this.find(ref);
     if (!rec) {
-      const known = [...this.records.keys()];
-      throw new Error(`No account "${alias}".` + (known.length ? ` Accounts: ${known.join(', ')}.` : ' No accounts have been added; an admin adds them in the desktop GUI.'));
+      const known = [...this.records.values()].map((r) => r.name);
+      throw new Error(
+        `No account "${ref}".` + (known.length ? ` Accounts: ${known.join(', ')}.` : ' No accounts have been added; an admin adds them in the desktop GUI.'),
+      );
     }
-    if (this.pending.has(alias)) throw new Error(`Account "${alias}" is being signed in by an admin; try again later.`);
-    const err = this.errors.get(alias);
-    if (err?.status === 'needs-login') throw new Error(`Account "${alias}" ${NEEDS_LOGIN}; an admin can do that in the desktop GUI.`);
+    if (this.needsLogin.has(normUuid(rec.uuid))) {
+      throw new Error(`Account ${rec.name} ${NEEDS_LOGIN}; an admin can do that in the desktop GUI.`);
+    }
     return rec;
   }
 
   /** mineflayer options for joining with this account; never starts an interactive sign-in. */
-  botAuth(alias: string): Record<string, unknown> {
+  botAuth(rec: AccountRecord): Record<string, unknown> {
     return {
       auth: 'microsoft',
       ...AUTH_OPTIONS,
-      profilesFolder: cacheFactory(this.tokenDir(alias)),
+      profilesFolder: cacheFactory(this.tokenDir(rec.uuid)),
       onMsaCode: () => {
-        throw new Error(`Account "${alias}" ${NEEDS_LOGIN}; an admin can do that in the desktop GUI.`);
+        throw new Error(`Account ${rec.name} ${NEEDS_LOGIN}; an admin can do that in the desktop GUI.`);
       },
     };
   }
 
   /** Called when a bot could not join because the tokens no longer work. */
-  markNeedsLogin(alias: string): void {
-    if (!this.records.has(alias)) return;
-    this.errors.set(alias, { status: 'needs-login', message: `The saved sign-in no longer works; sign in again.` });
-    this.logger.warn(`Account ${alias} ${NEEDS_LOGIN}`);
+  markNeedsLogin(uuid: string): void {
+    const rec = this.records.get(normUuid(uuid));
+    if (!rec) return;
+    this.needsLogin.add(normUuid(uuid));
+    this.logger.warn(`Account ${rec.name} ${NEEDS_LOGIN}`);
   }
 
   /**
-   * Starts a device-code sign-in for a new account (relogin=false) or an existing one, and
-   * resolves with the code to enter once Microsoft hands it out. The sign-in finishes in the
-   * background; list() shows the result. Tokens go to a staging folder first, so a failed or
-   * cancelled sign-in leaves the old tokens alone.
+   * Starts a device-code sign-in and resolves with the code to enter once Microsoft hands it
+   * out. Whichever account signs in is added, or, if it is already in the pool, gets fresh
+   * tokens (that is how an account is signed in again). The sign-in finishes in the background;
+   * list() and listSignIns() show the result. Tokens go to a staging folder first, so a failed
+   * or cancelled sign-in leaves existing tokens alone.
    */
-  async startLogin(alias: string, relogin: boolean): Promise<LoginPrompt> {
-    if (!ALIAS_RE.test(alias)) throw new Error(`Invalid alias "${alias}": 1-32 chars of [a-z0-9_-], starting with a letter or digit.`);
-    const exists = this.records.has(alias);
-    if (!relogin && exists) throw new Error(`Account "${alias}" already exists; use account-login to sign it in again.`);
-    if (relogin && !exists) throw new Error(`No account "${alias}"; use account-add.`);
-    if (!exists) this.errors.delete(alias);
-    const running = this.pending.get(alias);
-    if (running?.prompt && running.prompt.expiresAt > Date.now()) return running.prompt;
-    if (running) this.cancel(alias);
-    if (this.pending.size >= MAX_PENDING) throw new Error(`At most ${MAX_PENDING} sign-ins can wait for a code at once.`);
-
-    const staging = this.tokenDir(alias, true);
-    rmSync(staging, { recursive: true, force: true });
+  async startLogin(): Promise<LoginPrompt> {
+    const pending = [...this.signIns.values()].filter((s) => s.error === undefined);
+    if (pending.length >= MAX_PENDING) throw new Error(`At most ${MAX_PENDING} sign-ins can wait for a code at once.`);
+    const id = `signin-${randomBytes(4).toString('hex')}`;
+    const staging = this.stagingDir(id);
 
     return new Promise<LoginPrompt>((resolve, reject) => {
+      const entry: SignIn = { id, startedAt: Date.now(), prompt: null, flow: null, cancelled: false };
       let gotCode = false;
       const onCode = (code: DeviceCode): void => {
-        const prompt: LoginPrompt = {
-          alias,
+        entry.prompt = {
+          id,
           userCode: code.user_code,
           verificationUri: code.verification_uri,
           link: `https://www.microsoft.com/link?otc=${encodeURIComponent(code.user_code)}`,
           expiresAt: Date.now() + code.expires_in * 1000,
         };
-        const p = this.pending.get(alias);
-        if (p) p.prompt = prompt;
         gotCode = true;
-        resolve(prompt);
+        resolve(entry.prompt);
       };
-      const flow = this.createFlow(alias, cacheFactory(staging), onCode);
-      const entry: Pending = { prompt: null, flow, cancelled: false };
-      this.pending.set(alias, entry);
-      this.logger.info(`Account ${alias}: ${relogin ? 'signing in again' : 'adding'}; waiting for the code to be entered`);
+      entry.flow = this.createFlow(id, cacheFactory(staging), onCode);
+      this.signIns.set(id, entry);
+      this.logger.info(`Sign-in ${id}: waiting for the code to be entered`);
 
-      flow
+      entry.flow
         .getMinecraftJavaToken({ fetchProfile: true, fetchCertificates: false })
         .then(({ profile }) => {
           if (entry.cancelled) return;
           if (!profile || profile.error || !profile.id || !profile.name) {
             throw new Error('This Microsoft account has no Minecraft: Java Edition profile.');
           }
-          const other = [...this.records.values()].find((r) => r.uuid === profile.id && r.alias !== alias);
-          if (other) throw new Error(`This is the same Minecraft account as "${other.alias}" (${other.name}).`);
-          const dest = this.tokenDir(alias);
+          const key = normUuid(profile.id);
+          const dest = this.tokenDir(key);
           rmSync(dest, { recursive: true, force: true });
           renameSync(staging, dest);
           const now = Date.now();
-          const prev = this.records.get(alias);
-          this.records.set(alias, { alias, name: profile.name, uuid: profile.id, addedAt: prev?.addedAt ?? now, lastLoginAt: now });
+          const prev = this.records.get(key);
+          this.records.set(key, { uuid: profile.id, name: profile.name, addedAt: prev?.addedAt ?? now, lastLoginAt: now });
           this.save();
-          this.errors.delete(alias);
-          this.logger.info(`Account ${alias}: signed in as ${profile.name}`);
+          this.needsLogin.delete(key);
+          this.signIns.delete(id);
+          this.logger.info(`Sign-in ${id}: ${prev ? 'signed in again' : 'added'} ${profile.name}`);
         })
         .catch((e: unknown) => {
           if (entry.cancelled) return;
           const message = e instanceof Error ? e.message : String(e);
           rmSync(staging, { recursive: true, force: true });
           if (!gotCode) {
+            this.signIns.delete(id);
             reject(new Error(`Could not start the sign-in: ${message}`));
           } else {
-            this.errors.set(alias, { status: 'failed', message });
+            entry.error = message;
+            entry.flow = null;
+            this.trimFailed();
           }
-          this.logger.warn(`Account ${alias}: sign-in failed: ${message}`);
-        })
-        .finally(() => {
-          if (this.pending.get(alias) === entry) this.pending.delete(alias);
+          this.logger.warn(`Sign-in ${id} failed: ${message}`);
         });
     });
   }
 
-  /** Stops a sign-in that is waiting for its code. Returns false if none was running. */
-  cancel(alias: string): boolean {
-    const p = this.pending.get(alias);
-    if (!p) return false;
-    p.cancelled = true;
-    p.flow.cancel();
-    this.pending.delete(alias);
-    rmSync(this.tokenDir(alias, true), { recursive: true, force: true });
-    return true;
+  private trimFailed(): void {
+    const failed = [...this.signIns.values()].filter((s) => s.error !== undefined).sort((a, b) => a.startedAt - b.startedAt);
+    for (const s of failed.slice(0, Math.max(0, failed.length - MAX_FAILED))) this.signIns.delete(s.id);
   }
 
-  /** Deletes an account and its tokens (and cancels its sign-in). Returns false if unknown. */
-  remove(alias: string): boolean {
-    const had = this.cancel(alias) || this.records.has(alias) || this.errors.has(alias);
-    if (this.records.delete(alias)) this.save();
-    this.errors.delete(alias);
-    rmSync(this.tokenDir(alias), { recursive: true, force: true });
-    return had;
+  /**
+   * Removes a sign-in (cancelling it if it still waits) by its id, or an account and its tokens
+   * by name or UUID. Returns what was removed, or null.
+   */
+  remove(ref: string): { signIn: string } | { account: AccountRecord } | null {
+    const s = this.signIns.get(ref);
+    if (s) {
+      s.cancelled = true;
+      s.flow?.cancel();
+      this.signIns.delete(ref);
+      rmSync(this.stagingDir(ref), { recursive: true, force: true });
+      return { signIn: ref };
+    }
+    const rec = this.find(ref);
+    if (!rec) return null;
+    const key = normUuid(rec.uuid);
+    this.records.delete(key);
+    this.needsLogin.delete(key);
+    this.save();
+    rmSync(this.tokenDir(key), { recursive: true, force: true });
+    return { account: rec };
   }
 
   /** Stops waiting sign-ins (service shutdown). */
   shutdown(): void {
-    for (const alias of [...this.pending.keys()]) this.cancel(alias);
+    for (const s of [...this.signIns.values()]) if (s.error === undefined) this.remove(s.id);
   }
 }

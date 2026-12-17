@@ -27,7 +27,7 @@ export interface CreateBotRequest {
   /** Required in offline mode; with an account the account's in-game name is used. */
   username?: string | undefined;
   version?: string | undefined;
-  /** Alias of a pool account to join with (online mode). */
+  /** In-game name or UUID of a pool account to join with (online mode). */
   account?: string | undefined;
 }
 
@@ -37,7 +37,7 @@ export interface BotEntry {
   log: MessageLog;
   createdAt: number;
   lastUsed: number;
-  /** Pool account alias, when the bot joined with one. */
+  /** UUID of the pool account, when the bot joined with one. */
   account?: string;
 }
 
@@ -69,11 +69,10 @@ export class BotRegistry {
       if (!store) throw new Error('The account pool is not set up on this service.');
       const rec = store.require(req.account);
       if (username && username.toLowerCase() !== rec.name.toLowerCase()) {
-        throw new Error(`Account "${rec.alias}" plays as ${rec.name}; leave username out or set it to ${rec.name}.`);
+        throw new Error(`The account is ${rec.name}; leave username out or set it to ${rec.name}.`);
       }
       username = rec.name;
-      const alias = rec.alias;
-      account = { alias, options: store.botAuth(alias), onNeedsLogin: () => store.markNeedsLogin(alias) };
+      account = { uuid: rec.uuid, options: store.botAuth(rec), onNeedsLogin: () => store.markNeedsLogin(rec.uuid) };
     }
     if (!USERNAME_RE.test(username)) {
       throw new Error(username ? `Invalid username "${username}": must be 3-16 chars of [A-Za-z0-9_].` : 'username is required unless an account is given.');
@@ -106,7 +105,7 @@ export class BotRegistry {
       this.logger.child(username),
     );
     const now = Date.now();
-    const entry: BotEntry = { name: username, manager, log, createdAt: now, lastUsed: now, ...(account ? { account: account.alias } : {}) };
+    const entry: BotEntry = { name: username, manager, log, createdAt: now, lastUsed: now, ...(account ? { account: account.uuid } : {}) };
     this.bots.set(key, entry);
     manager.connect();
     return entry;
@@ -128,9 +127,9 @@ export class BotRegistry {
     return this.bots.get(name.toLowerCase());
   }
 
-  /** Bots that joined with this pool account. */
-  usingAccount(alias: string): BotEntry[] {
-    return this.list().filter((e) => e.account === alias);
+  /** Bots that joined with this pool account (by UUID). */
+  usingAccount(uuid: string): BotEntry[] {
+    return this.list().filter((e) => e.account === uuid);
   }
 
   list(): BotEntry[] {

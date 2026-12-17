@@ -1,6 +1,6 @@
 # MCP tool reference
 
-> Last modified: 2026-12-17 | Base commit: `3c5feec`
+> Last modified: 2026-12-17 | Base commit: `6ed55e6`
 
 English | [繁體中文](zh-tw/MCP-TOOLS.md)
 
@@ -30,7 +30,7 @@ For example, checking a command's behavior from the player's side after deployin
 - **Waiting to be online**: tools that need the bot online wait up to 15 seconds for it to come online, then return an error with the last failure reason.
 - **Errors**: failures return `isError: true` and the text starts with `Error:`.
 - **Regular expressions**: `match` / `expect` are JavaScript regular expressions, matched against plain text with color codes removed. Matching is case-sensitive unless `ignoreCase` is set.
-- **Offline mode only**: bots accept no password or Microsoft account.
+- **Offline mode unless an account is given**: bots never take a password; with `bot-create` `account` they join with a Microsoft account from the account pool.
 - **Movement**: bots do not walk or find paths. To change position, run `tp <bot> <x> <y> <z>` with `run-command` (the bot needs permission to tp, for example `op` it from the console first). After a teleport, chunks and entities take a moment to load; if a block or entity is not found right after teleporting, wait a little and retry. Protection plugins may block the teleport (for example the `tp` flag of a Residence area); the plugin's message then appears in the message log.
 - **Reach**: right-clicking, digging, placing and attacking follow a real player's reach: 4.5 blocks for blocks (5 in creative) and 3 for entities (5 in creative), measured from the eyes to the target's hitbox. If the target is too far, the tool returns an error with the actual distance and sends nothing.
 - **Colors and formatting**: most tools that return messages or text take an optional `format` parameter; see the next section.
@@ -81,10 +81,10 @@ tagged:  <gold>[Shop] </gold><green>Bought! </green>Balance <yellow><bold>100</b
 
 | Tool | Parameters | Description |
 |---|---|---|
-| `bot-create` | `host`, `username`, `port` (default 25565), `version` (default auto-detect), `account`, `timeoutMs` (default 20000) | Creates a bot and connects, returning after it spawns and nearby chunks load (waiting at most 5 more seconds). Without `account` it logs in in offline mode as `username`. With `account` (an alias from `account-list`) it logs in with that Microsoft account, so it can join online-mode servers; the bot is named after the account's in-game name and `username` can be left out. Returns an error for a duplicate name, when the limit (10 by default) is reached, or when the bot does not come online in time; a bot that never came online is removed right away rather than left retrying in the background. |
+| `bot-create` | `host`, `username`, `port` (default 25565), `version` (default auto-detect), `account`, `timeoutMs` (default 20000) | Creates a bot and connects, returning after it spawns and nearby chunks load (waiting at most 5 more seconds). Without `account` it logs in in offline mode as `username`. With `account` (an in-game name or UUID from `account-list`) it logs in with that Microsoft account, so it can join online-mode servers; the bot is named after the account and `username` can be left out. Returns an error for a duplicate name, when the limit (10 by default) is reached, or when the bot does not come online in time; a bot that never came online is removed right away rather than left retrying in the background. |
 | `bot-list` | — | Lists all bots: server, state, creation and last use time, expected removal time, plus the bot limit and idle time settings. |
 | `bot-remove` | `bot` | Makes the bot leave and deletes it and its message log. |
-| `account-list` | — | Lists the pool accounts bots can join with: `alias`, `status` (`ok` is usable; `pending`, `failed`, `needs-login` are not), `name` and `uuid` of the Java profile, `error`, and `usedBy` (bots using the account). Never shows tokens or sign-in codes. Accounts are added and signed in by an admin in the desktop GUI ([ADMIN-SSH.md](ADMIN-SSH.md#account-pool)). |
+| `account-list` | — | Lists the pool accounts bots can join with: `name` and `uuid` of the Java profile, `status` (`ok` is usable; `needs-login` is not until an admin signs it in again), `error`, and `usedBy` (bots using the account). Never shows tokens or sign-in codes. Accounts are added and signed in by an admin in the desktop GUI ([ADMIN-SSH.md](ADMIN-SSH.md#account-pool)). |
 
 ## Status
 
