@@ -25,6 +25,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "mineflayer": "^4.39.0",
+    "prismarine-auth": "^3.1.1",
     "prismarine-item": "^1.18.0",
     "prismarine-nbt": "^2.8.0",
     "ssh2": "https://codeload.github.com/mscdex/ssh2/tar.gz/341e034eef701d7f4264406b2c55e5fc2258fdb0",

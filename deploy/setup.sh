@@ -597,8 +597,9 @@ set_ssh_off() { set_env COMPOSE_PATH_SEPARATOR :; set_env COMPOSE_FILE docker-co
 
 if [ "$MODE" = setup ]; then
   bold "4/5  Desktop GUI (SSH)"
-  gui_text="The desktop GUI (ABMPT-GUI) lists every bot with its log and can remove bots. It connects
-over SSH with an admin key; whoever holds such a key can watch and remove the bots of every client.
+  gui_text="The desktop GUI (ABMPT-GUI) lists every bot with its log, can remove bots and manages the
+account pool (Microsoft accounts bots can join with). It connects over SSH with an admin key;
+whoever holds such a key can watch and remove the bots of every client and add or remove accounts.
 Without an admin key the SSH port stays closed. Admin keys can only be changed here.
 SSH uses ML-KEM key exchange (mlkem768x25519-sha256); supported keys: Ed25519, ECDSA P-384 and P-521."
   if ask_yes "Allow the desktop GUI to connect over SSH?" "$(ssh_on && echo Y || echo N)" "$gui_text"; then

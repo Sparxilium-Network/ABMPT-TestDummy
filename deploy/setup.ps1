@@ -412,8 +412,8 @@ function Select-Many([string]$Title, [string[]]$Items, [int[]]$On) {
 
 if ($Mode -eq 'setup') {
     Write-Bold '4/4  桌面 GUI（SSH）'
-    Write-Host '  桌面 GUI（ABMPT-GUI）可以列出所有 bot 與它們的 log，也能移除 bot。它用管理金鑰透過 SSH 連線；'
-    Write-Host '  持有管理金鑰的人可以查看並移除所有用戶端的 bot。沒有管理金鑰時 SSH 埠不會開啟，管理金鑰只能在這裡變更。'
+    Write-Host '  桌面 GUI（ABMPT-GUI）可以列出所有 bot 與它們的 log、移除 bot，並管理帳號池（bot 可用來登入的 Microsoft 帳號）。它用管理金鑰透過 SSH 連線；'
+    Write-Host '  持有管理金鑰的人可以查看並移除所有用戶端的 bot，也能新增或移除帳號。沒有管理金鑰時 SSH 埠不會開啟，管理金鑰只能在這裡變更。'
     Write-Host '  SSH 使用 ML-KEM 金鑰交換（mlkem768x25519-sha256）；支援的金鑰：Ed25519、ECDSA P-384 與 P-521。'
     $def = if (Test-SshOn) { 'Y' } else { 'N' }
     if (Test-Yes '允許桌面 GUI 透過 SSH 連線嗎？' $def) {

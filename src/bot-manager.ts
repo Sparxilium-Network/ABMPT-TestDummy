@@ -7,6 +7,7 @@ import type { MineflayerPlugin } from './patches.js';
 import type { MessageLog, MessageType } from './message-log.js';
 import { toComponentJson, toPlainText } from './text.js';
 import { HudTracker } from './hud.js';
+import { NEEDS_LOGIN } from './accounts.js';
 
 const MAX_RECONNECT_DELAY_MS = 60_000;
 
@@ -25,6 +26,14 @@ export interface BotOptions {
   reconnectDelayMs: number;
   /** mineflayer internal plugins replaced by enabled patches. */
   plugins: Record<string, MineflayerPlugin>;
+  /** Online-mode login with a pool account (src/accounts.ts); undefined = offline mode. */
+  account?: {
+    alias: string;
+    /** mineflayer auth options from AccountStore.botAuth. */
+    options: Record<string, unknown>;
+    /** The saved sign-in stopped working; the bot stops reconnecting. */
+    onNeedsLogin: () => void;
+  };
 }
 
 /** Where the server last opened the sign editor for this bot (after placing or clicking a sign). */
@@ -78,8 +87,10 @@ export class BotManager {
     this.clearReconnectTimer();
     if (this.bot) return;
 
-    const { host, port, username, version } = this.config;
-    this.logger.info(`Connecting to ${host}:${port} as ${username}` + (version ? ` (version ${version})` : ''));
+    const { host, port, username, version, account } = this.config;
+    this.logger.info(
+      `Connecting to ${host}:${port} as ${username}` + (account ? ` (account ${account.alias})` : '') + (version ? ` (version ${version})` : ''),
+    );
     this._state = 'connecting';
     this._lastDisconnectReason = null;
 
@@ -92,6 +103,7 @@ export class BotManager {
       hideErrors: true,
       logErrors: false,
       plugins: { ...this.config.plugins },
+      ...(account?.options ?? {}),
     } as mineflayer.BotOptions);
     this.bot = bot;
     this.wire(bot);
@@ -253,6 +265,13 @@ export class BotManager {
 
     bot.on('error', (err: Error) => {
       this._lastError = err.message;
+      if (this.config.account && err.message.includes(NEEDS_LOGIN)) {
+        // Retrying would only ask Microsoft for another sign-in code.
+        this.stopped = true;
+        this.config.account.onNeedsLogin();
+        this.logger.warn(err.message);
+        return;
+      }
       this.logger.error('Bot error', err);
     });
 

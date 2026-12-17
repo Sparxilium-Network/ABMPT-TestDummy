@@ -1,6 +1,6 @@
 # Development guide
 
-> Last modified: 2026-12-17 | Base commit: `3ad29b3`
+> Last modified: 2026-12-17 | Base commit: `3c5feec`
 
 English | [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -58,7 +58,8 @@ AI client ──HTTP (Streamable HTTP, JSON-RPC)──► McpServer (@modelconte
 |---|---|
 | `src/main.ts` | Entry point: parses arguments, creates the `BotRegistry`, starts the HTTP service, handles shutdown (SIGTERM); MCP `instructions` (including the source location) |
 | `src/admin-ssh.ts` | Admin SSH channel for the desktop GUI (ssh2): ML-KEM key exchange only, Ed25519 host key, public key login against `admin_keys` (re-read on every login), only the `testdummy-admin` subsystem, which runs a new `McpServer` over a stdio-style transport per channel. Not started without an admin key |
-| `src/admin-tools.ts` | Tools of the admin channel: `bot-list`, `bot-log`, `bot-remove`. They use `BotRegistry.peek`, which does not update `lastUsed` |
+| `src/accounts.ts` | Account pool: `AccountStore` keeps the index `accounts.json` and prismarine-auth token caches (files 600, folders 700) per alias, runs device-code sign-ins into a staging folder that replaces the old tokens only on success, and gives bots auth options whose `onMsaCode` throws, so a bot never starts a sign-in (its error contains `NEEDS_LOGIN` and BotManager stops reconnecting) |
+| `src/admin-tools.ts` | Tools of the admin channel: `bot-list`, `bot-log`, `bot-remove`, `account-list`, `account-add`, `account-login`, `account-remove`. The bot tools use `BotRegistry.peek`, which does not update `lastUsed` |
 | `src/bot-registry.ts` | Creating, finding by name and removing bots; bot limit; idle removal |
 | `src/http-server.ts` | HTTP service: `/mcp` (token check, stateless) and `/health` |
 | `src/config.ts` | Argument parsing and validation (`parseArgs` from `node:util`). `--config` reads a `key=value` file (unknown settings are an error; a `config.version` newer than `CONFIG_VERSION` refuses to start); command-line arguments take precedence. The token comes from `--token-file`, or else from the environment variable `ABMPT_TESTDUMMY_TOKEN` (for local development). Arguments: `--listen` (default `127.0.0.1:3400`), `--max-bots`, `--idle-timeout` (minutes), `--max-messages`, `--reconnect-delay`, `--log-level`, `--patches`, `--admin-ssh-listen` and `--admin-ssh-dir` (also from the environment variables `TESTDUMMY_ADMIN_SSH_LISTEN` / `TESTDUMMY_ADMIN_SSH_DIR`; the admin channel is on only when a listen address is given). In deployment the image's default `CMD` passes `--config` and `--token-file` |

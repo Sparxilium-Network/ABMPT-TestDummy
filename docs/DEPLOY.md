@@ -1,6 +1,6 @@
 # Deployment and operations
 
-> Last modified: 2026-12-17 | Base commit: `388142c`
+> Last modified: 2026-12-17 | Base commit: `3c5feec`
 
 English | [繁體中文](zh-tw/DEPLOY.md)
 
@@ -25,7 +25,7 @@ ABMPT-TestDummy is deployed with Docker Compose as a central service that stays 
 | `.env` | no | Bind address `TESTDUMMY_BIND_IP`, port `TESTDUMMY_PORT`, SSH port `TESTDUMMY_SSH_PORT` and `COMPOSE_FILE`, written by setup and read by docker compose |
 | `ssh/host_ed25519`, `ssh/admin_keys` | no | Host key and admin keys of the desktop GUI's SSH channel, written by setup only when that channel is on |
 
-Inside the container, `config/config.conf` is mounted read-only at `/config/config.conf` and `secrets/` read-only at `/run/secrets/` (and `ssh/` read-only at `/ssh/` when the GUI channel is on). The token never goes through an environment variable, so `docker inspect` does not show it. The container runs as the dedicated uid 10001.
+Inside the container, `config/config.conf` is mounted read-only at `/config/config.conf` and `secrets/` read-only at `/run/secrets/` (and `ssh/` read-only at `/ssh/` when the GUI channel is on). The account pool's tokens are in the named Docker volume `accounts` at `/data/accounts`, plain JSON readable only by uid 10001; accounts are added only through the desktop GUI ([ADMIN-SSH.md](ADMIN-SSH.md#account-pool)), and `docker compose down -v` deletes them. The token never goes through an environment variable, so `docker inspect` does not show it. The container runs as the dedicated uid 10001.
 
 ## Installation
 

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Bot } from 'mineflayer';
 import type { BotEntry, BotRegistry } from './bot-registry.js';
+import type { AccountView } from './accounts.js';
 import type { LogEntry } from './message-log.js';
 import { languageOf, toPlainText } from './text.js';
 import { describeButton, findButtons, type Button } from './click.js';
@@ -531,12 +532,23 @@ export function registerTools(server: McpServer, registry: BotRegistry): void {
   );
 }
 
+/** What both channels show of an account; never tokens or sign-in codes. */
+export function accountSummary(a: AccountView) {
+  return {
+    alias: a.alias,
+    status: a.status,
+    ...(a.name ? { name: a.name, uuid: a.uuid } : {}),
+    ...(a.error ? { error: a.error } : {}),
+  };
+}
+
 export function describeEntry(entry: BotEntry, idleTimeoutMs: number) {
   const { manager, log } = entry;
   const { host, port, version } = manager.config;
   return {
     bot: entry.name,
     server: `${host}:${port}`,
+    ...(entry.account ? { account: entry.account } : {}),
     ...(version ? { version } : {}),
     state: manager.state,
     lastMessageId: log.lastId,
@@ -557,22 +569,29 @@ function registerBotTools(server: McpServer, registry: BotRegistry): void {
     'bot-create',
     {
       description:
-        'Create a test bot that joins a Minecraft server (offline-mode login) and wait until it has spawned. ' +
-        'The username identifies the bot in every other tool ("bot" parameter). Bots are shared by all clients, and ' +
-        'another client joining the same server with the same name kicks this bot, so pick a distinctive name.' +
+        'Create a test bot that joins a Minecraft server and wait until it has spawned. By default it logs in in offline ' +
+        'mode with the given username. With "account" (see account-list) it logs in with that Microsoft account instead ' +
+        '(works on online-mode servers) and its name is the account\'s in-game name. The name identifies the bot in ' +
+        'every other tool ("bot" parameter). Bots are shared by all clients, and another client joining the same server ' +
+        'with the same name kicks this bot, so pick a distinctive name.' +
         idleNote,
       inputSchema: {
         host: z.string().min(1).max(253).describe('Server host name or IP.'),
         port: z.number().int().min(1).max(65535).optional().describe('Game port. Default 25565.'),
-        username: z.string().regex(/^[A-Za-z0-9_]{3,16}$/).describe('Player name, 3-16 chars of [A-Za-z0-9_].'),
+        username: z
+          .string()
+          .regex(/^[A-Za-z0-9_]{3,16}$/)
+          .optional()
+          .describe('Player name, 3-16 chars of [A-Za-z0-9_]. Required unless "account" is given.'),
+        account: z.string().max(32).optional().describe('Alias of a pool account from account-list (online-mode login).'),
         version: z.string().max(20).optional().describe('Minecraft version, e.g. "26.1". Default: auto-detect.'),
         timeoutMs: z.number().int().min(1000).max(60_000).optional().describe('How long to wait for spawn. Default 20000.'),
       },
     },
-    async ({ host, port, username, version, timeoutMs }) => {
+    async ({ host, port, username, version, account, timeoutMs }) => {
       let entry: BotEntry;
       try {
-        entry = registry.create({ host, port: port ?? 25565, username, version });
+        entry = registry.create({ host, port: port ?? 25565, username, version, account });
       } catch (e) {
         return fail(e);
       }
@@ -602,6 +621,26 @@ function registerBotTools(server: McpServer, registry: BotRegistry): void {
         idleTimeoutMinutes: idle > 0 ? Math.round(idle / 60_000) : null,
         bots: registry.list().map((e) => describeEntry(e, idle)),
       }),
+  );
+
+  server.registerTool(
+    'account-list',
+    {
+      description:
+        'List the Microsoft accounts bots can join with (bot-create "account"): alias, in-game name, UUID, status and ' +
+        'the bots using each one. Status "ok" means usable. Accounts are added and signed in by an admin in the desktop GUI.',
+      inputSchema: {},
+    },
+    async () => {
+      const store = registry.options.accounts;
+      if (!store) return ok('The account pool is not set up on this service.');
+      return json({
+        accounts: store.list().map((a) => ({
+          ...accountSummary(a),
+          usedBy: registry.usingAccount(a.alias).map((e) => ({ bot: e.name, server: `${e.manager.config.host}:${e.manager.config.port}`, state: e.manager.state })),
+        })),
+      });
+    },
   );
 
   server.registerTool(

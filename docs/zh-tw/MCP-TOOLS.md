@@ -1,6 +1,6 @@
 # MCP 工具一覽
 
-> 最後修改：2026-12-13 ｜ 基於 commit：`c31e1e4`
+> 最後修改：2026-12-17 ｜ 基於 commit：`3c5feec`
 
 [English](../MCP-TOOLS.md) | 繁體中文
 
@@ -81,13 +81,14 @@ tagged:  <gold>[Shop] </gold><green>Bought! </green>Balance <yellow><bold>100</b
 
 | 工具 | 參數 | 說明 |
 |---|---|---|
-| `bot-create` | `host`、`username`、`port`（預設 25565）、`version`（預設自動偵測）、`timeoutMs`（預設 20000） | 建立機器人並連線，等到 spawn、附近區塊載入（最多再等 5 秒）才回傳。名稱重複、超過數量上限（預設 10）、或逾時沒有上線時回傳錯誤；沒有上線的機器人會被直接移除，不會留在背景重試。 |
+| `bot-create` | `host`、`username`、`port`（預設 25565）、`version`（預設自動偵測）、`account`、`timeoutMs`（預設 20000） | 建立機器人並連線，等到 spawn、附近區塊載入（最多再等 5 秒）才回傳。沒有 `account` 時以 `username` 用離線模式登入；有 `account`（`account-list` 裡的別名）時用該 Microsoft 帳號登入，可以進正版伺服器，機器人以帳號的遊戲名稱命名，可以不填 `username`。名稱重複、超過數量上限（預設 10）、或逾時沒有上線時回傳錯誤；沒有上線的機器人會被直接移除，不會留在背景重試。 |
 | `bot-list` | — | 列出所有機器人：伺服器、狀態、建立與最後操作時間、預計回收時間，以及數量上限與閒置時間設定。 |
 | `bot-remove` | `bot` | 讓機器人離線並刪除它和它的訊息紀錄。 |
+| `account-list` | — | 列出機器人可以用來登入的帳號池帳號：`alias`、`status`（`ok` 可用；`pending`、`failed`、`needs-login` 不可用）、Java 角色的 `name` 和 `uuid`、`error`，以及 `usedBy`（正在用這個帳號的機器人）。不會顯示 token 或登入代碼。帳號由管理者在桌面 GUI 新增與登入（[ADMIN-SSH.md](ADMIN-SSH.md#帳號池)）。 |
 
 ## 狀態
 
-除了 `bot-create`、`bot-list`、`bot-remove`，以下所有工具都有必填的 `bot` 參數，表格中不再列出。
+除了 `bot-create`、`bot-list`、`bot-remove`、`account-list`，以下所有工具都有必填的 `bot` 參數，表格中不再列出。
 
 | 工具 | 參數 | 說明 |
 |---|---|---|

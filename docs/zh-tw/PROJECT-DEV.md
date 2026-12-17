@@ -1,6 +1,6 @@
 # 開發說明
 
-> 最後修改：2026-12-17 ｜ 基於 commit：`3ad29b3`
+> 最後修改：2026-12-17 ｜ 基於 commit：`3c5feec`
 
 [English](../PROJECT-DEV.md) | 繁體中文
 
@@ -57,7 +57,8 @@ AI 用戶端 ──HTTP（Streamable HTTP，JSON-RPC）──► McpServer（@mo
 |---|---|
 | `src/main.ts` | 進入點：解析參數、建立 `BotRegistry`、啟動 HTTP 服務、處理關閉（SIGTERM）；MCP `instructions`（含原始碼位置） |
 | `src/admin-ssh.ts` | 桌面 GUI 用的管理 SSH 通道（ssh2）：只用 ML-KEM 金鑰交換、Ed25519 主機金鑰、以 `admin_keys` 驗證公鑰登入（每次登入都重新讀取）、只允許 `testdummy-admin` 子系統，每個 channel 用 stdio 形式的 transport 跑一個新的 `McpServer`。沒有管理金鑰時不啟動 |
-| `src/admin-tools.ts` | 管理通道的工具：`bot-list`、`bot-log`、`bot-remove`。使用 `BotRegistry.peek`，不會更新 `lastUsed` |
+| `src/accounts.ts` | 帳號池：`AccountStore` 保存索引 `accounts.json` 與每個別名的 prismarine-auth token 快取（檔案 600、資料夾 700）；裝置代碼登入先寫到暫存資料夾，成功才取代舊 token；給機器人的登入選項裡 `onMsaCode` 會丟出錯誤，所以機器人不會自己開始登入（錯誤含 `NEEDS_LOGIN`，BotManager 會停止重連） |
+| `src/admin-tools.ts` | 管理通道的工具：`bot-list`、`bot-log`、`bot-remove`、`account-list`、`account-add`、`account-login`、`account-remove`。bot 相關工具使用 `BotRegistry.peek`，不會更新 `lastUsed` |
 | `src/bot-registry.ts` | 多個機器人的建立、依名稱查找、移除、數量上限、閒置回收 |
 | `src/http-server.ts` | HTTP 服務：`/mcp`（token 驗證、無 session）、`/health` |
 | `src/config.ts` | 參數解析與驗證（`node:util` 的 `parseArgs`）。`--config` 讀 `key=value` 設定檔（未知的設定直接報錯；`config.version` 比 `CONFIG_VERSION` 新時拒絕啟動），命令列參數優先；token 取自 `--token-file`，沒有時取自環境變數 `ABMPT_TESTDUMMY_TOKEN`（本機開發用）。參數：`--listen`（預設 `127.0.0.1:3400`）、`--max-bots`、`--idle-timeout`（分鐘）、`--max-messages`、`--reconnect-delay`、`--log-level`、`--patches`、`--admin-ssh-listen` 與 `--admin-ssh-dir`（也可以用環境變數 `TESTDUMMY_ADMIN_SSH_LISTEN`／`TESTDUMMY_ADMIN_SSH_DIR`；有監聽位址時才開啟管理通道）；部署時由映像檔的預設 `CMD` 指定 `--config`、`--token-file` |

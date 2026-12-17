@@ -8,10 +8,10 @@ English | [繁體中文](docs/zh-tw/README.md)
 
 </div>
 
-> Last modified: 2026-12-17 | Base commit: `3ad29b3`
+> Last modified: 2026-12-17 | Base commit: `3c5feec`
 
 > [!WARNING]
-> **Do not use in production.** Like XAMPP, this project is a convenience tool for development and is not secure enough to serve anyone else. For example: the service speaks plain HTTP, all AI clients share one token with no permission levels, all AI clients share the same bots, and bots may connect to any host. Bots log in in offline mode (`online-mode=false`) with no account verification, and an AI can run any command the bot has permission for. Use it only on a trusted development LAN, do not expose its port to the internet, and only let bots join development test servers, never a live game server.
+> **Do not use in production.** Like XAMPP, this project is a convenience tool for development and is not secure enough to serve anyone else. For example: the service speaks plain HTTP, all AI clients share one token with no permission levels, all AI clients share the same bots, and bots may connect to any host. Bots log in in offline mode (`online-mode=false`) with no account verification, unless an admin adds Microsoft accounts to the account pool: then any AI client can join any server with those accounts, whose tokens are stored unencrypted on the host. An AI can run any command the bot has permission for. Use it only on a trusted development LAN, do not expose its port to the internet, and only let bots join development test servers, never a live game server.
 
 Lets AI test plugins as a real player. AI clients (Claude Code, Codex CLI, Gemini CLI and others) use MCP to create Minecraft bots, choose which test server they join, run commands, and read everything the server sends the player: system messages, command feedback, plugin messages, action bar and titles. They can also inspect the inventory, operate plugin GUIs, click chat buttons, read the scoreboard, boss bars and tab list, right-click or attack blocks, NPCs and villagers, dig, place, write signs, trade, fish, and test joining and leaving the server.
 

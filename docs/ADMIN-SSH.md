@@ -1,6 +1,6 @@
 # Admin channel (SSH) for the desktop GUI
 
-> Last modified: 2026-12-17 | Base commit: `0603b44`
+> Last modified: 2026-12-17 | Base commit: `3c5feec`
 
 English | [繁體中文](zh-tw/ADMIN-SSH.md)
 
@@ -51,10 +51,22 @@ The admin channel does not count as using a bot: none of these tools changes a b
 | `bot-list` | none | Same as the AI tool `bot-list`: `{ maxBots, idleTimeoutMinutes, bots: [...] }`, each bot with `bot`, `server`, `state`, `lastMessageId`, `lastError`, `lastDisconnectReason`, `createdAt`, `lastUsed`, `removedIfIdleUntil` |
 | `bot-log` | `bot` (name, case-insensitive); `sinceId` (default 0); `limit` (1–500, default 100); `types` (array of message types, see the [message log](MCP-TOOLS.md#message-log)); `format` (`plain` or `tagged`) | The bot's message log after `sinceId`, like `read-chat`, starting with `lastId=<n>`. Pass the last id as `sinceId` next time to read only new messages |
 | `bot-remove` | `bot` | Disconnects the bot and deletes it; AI clients that use it get "No bot named ..." |
+| `account-list` | none | `{ accounts: [...] }`, each with `alias`, `status` (`ok`, `pending`, `failed`, `needs-login`), `name`, `uuid`, `error`, `addedAt`, `lastLoginAt`, `usedBy` (bot names) and, while a sign-in is pending, `login` (same fields as the result of `account-add`) |
+| `account-add` | `alias` (1–32 chars of `a-z 0-9 _ -`, starting with a letter or digit) | Starts a Microsoft device-code sign-in for a new account: `{ alias, userCode, verificationUri, link, expiresAt }`. Show the code and the link; whoever signs in there with the account adds it. Poll `account-list` until the status is `ok` or `failed` |
+| `account-login` | `alias` | Signs an existing account in again (for `needs-login` or `failed`); same result as `account-add`. The old tokens stay until the new sign-in succeeds |
+| `account-remove` | `alias` | Deletes the account and its tokens, or cancels its pending sign-in. Bots using it are removed |
 
 Errors are returned as tool results with `isError: true` and a message, the same as the AI tools.
 
-Planned (not built yet, needs a separate decision): account pool management for online-mode accounts.
+## Account pool
+
+Microsoft accounts that bots can join servers with (online mode). Only this channel can add, sign in and remove accounts; AI clients can only list them (`account-list`) and pick one with `bot-create` `account`, and never see tokens or sign-in codes.
+
+- **Sign-in:** `account-add` asks Microsoft for a device code (the same flow and client ID as minecraft-protocol, via [prismarine-auth](https://github.com/PrismarineJS/prismarine-auth)). The user opens `link` and signs in; the service never sees the password. The code expires after about 15 minutes. At most 3 sign-ins can wait at once. The account must own Minecraft: Java Edition, and the same Minecraft account cannot be added under two aliases.
+- **Tokens:** prismarine-auth's token caches, stored as plain JSON in the Docker volume `accounts` (`/data/accounts/tokens/<alias>/`), readable only by the service user (folder 700, files 600). `/data/accounts/accounts.json` lists alias, name, UUID and times, no tokens. `docker compose down -v` deletes the volume.
+- **Bots:** a bot joins with the saved tokens, which refresh themselves. If they stop working (about 90 days unused, or access revoked in the Microsoft account), the bot stops retrying instead of asking for a new code, and the account shows `needs-login` until `account-login`.
+- **One bot per account:** bots are identified by name and an account always has the same name, so a second bot with the same account is refused. Servers kick the earlier session when the same account joins twice anyway.
+- Which servers an account may join is not limited.
 
 ## Turning it on or off
 

@@ -1,6 +1,6 @@
 # 部署與維運
 
-> 最後修改：2026-12-17 ｜ 基於 commit：`388142c`
+> 最後修改：2026-12-17 ｜ 基於 commit：`3c5feec`
 
 [English](../DEPLOY.md) | 繁體中文
 
@@ -25,7 +25,7 @@ ABMPT-TestDummy 以 Docker Compose 部署成區網內常駐的中央服務。所
 | `.env` | 否 | 綁定位址 `TESTDUMMY_BIND_IP`、埠號 `TESTDUMMY_PORT`、SSH 埠號 `TESTDUMMY_SSH_PORT` 與 `COMPOSE_FILE`，由 setup 寫入，docker compose 自動讀取 |
 | `ssh/host_ed25519`、`ssh/admin_keys` | 否 | 桌面 GUI 的 SSH 通道用的主機金鑰與管理金鑰，只在開啟這個通道時由 setup 寫入 |
 
-容器內的對應：`config/config.conf` 以唯讀掛在 `/config/config.conf`，`secrets/` 以唯讀掛在 `/run/secrets/`（開啟 GUI 通道時，`ssh/` 以唯讀掛在 `/ssh/`）。token 不經過環境變數，所以 `docker inspect` 看不到它。容器以專用的 uid 10001 執行。
+容器內的對應：`config/config.conf` 以唯讀掛在 `/config/config.conf`，`secrets/` 以唯讀掛在 `/run/secrets/`（開啟 GUI 通道時，`ssh/` 以唯讀掛在 `/ssh/`）。帳號池的 token 存在具名 Docker volume `accounts`（`/data/accounts`），是只有 uid 10001 能讀的明文 JSON；帳號只能透過桌面 GUI 新增（[ADMIN-SSH.md](ADMIN-SSH.md#帳號池)），`docker compose down -v` 會一併刪除。token 不經過環境變數，所以 `docker inspect` 看不到它。容器以專用的 uid 10001 執行。
 
 ## 安裝
 

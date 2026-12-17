@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BotManager } from './bot-manager.js';
+import { BotManager, type BotOptions } from './bot-manager.js';
+
+type BotOptionsAccount = NonNullable<BotOptions['account']>;
 import type { Logger } from './logger.js';
 import type { MineflayerPlugin } from './patches.js';
 import { MessageLog } from './message-log.js';
+import type { AccountStore } from './accounts.js';
 
 const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 
@@ -14,13 +17,18 @@ export interface RegistryOptions {
   idleTimeoutMs: number;
   /** mineflayer internal plugins replaced by enabled patches (src/patches.ts). */
   plugins?: Record<string, MineflayerPlugin>;
+  /** Account pool (src/accounts.ts); undefined = offline mode only. */
+  accounts?: AccountStore;
 }
 
 export interface CreateBotRequest {
   host: string;
   port: number;
-  username: string;
+  /** Required in offline mode; with an account the account's in-game name is used. */
+  username?: string | undefined;
   version?: string | undefined;
+  /** Alias of a pool account to join with (online mode). */
+  account?: string | undefined;
 }
 
 export interface BotEntry {
@@ -29,6 +37,8 @@ export interface BotEntry {
   log: MessageLog;
   createdAt: number;
   lastUsed: number;
+  /** Pool account alias, when the bot joined with one. */
+  account?: string;
 }
 
 /** All bots of this process, keyed by username (case-insensitive, like Minecraft). */
@@ -52,15 +62,28 @@ export class BotRegistry {
 
   /** Creates a bot and starts connecting. Throws on invalid input, duplicates or the bot limit. */
   create(req: CreateBotRequest): BotEntry {
-    if (!USERNAME_RE.test(req.username)) {
-      throw new Error(`Invalid username "${req.username}": must be 3-16 chars of [A-Za-z0-9_].`);
+    let username = req.username ?? '';
+    let account: BotOptionsAccount | undefined;
+    if (req.account) {
+      const store = this.options.accounts;
+      if (!store) throw new Error('The account pool is not set up on this service.');
+      const rec = store.require(req.account);
+      if (username && username.toLowerCase() !== rec.name.toLowerCase()) {
+        throw new Error(`Account "${rec.alias}" plays as ${rec.name}; leave username out or set it to ${rec.name}.`);
+      }
+      username = rec.name;
+      const alias = rec.alias;
+      account = { alias, options: store.botAuth(alias), onNeedsLogin: () => store.markNeedsLogin(alias) };
+    }
+    if (!USERNAME_RE.test(username)) {
+      throw new Error(username ? `Invalid username "${username}": must be 3-16 chars of [A-Za-z0-9_].` : 'username is required unless an account is given.');
     }
     if (!Number.isInteger(req.port) || req.port < 1 || req.port > 65535) {
       throw new Error(`Invalid port ${req.port}.`);
     }
     const host = req.host.trim();
     if (!host) throw new Error('host must not be empty.');
-    const key = req.username.toLowerCase();
+    const key = username.toLowerCase();
     if (this.bots.has(key)) {
       throw new Error(`A bot named ${this.bots.get(key)!.name} already exists. Remove it first or pick another name.`);
     }
@@ -73,16 +96,17 @@ export class BotRegistry {
       {
         host,
         port: req.port,
-        username: req.username,
+        username,
         version: req.version || undefined,
         reconnectDelayMs: this.options.reconnectDelayMs,
         plugins: this.options.plugins ?? {},
+        ...(account ? { account } : {}),
       },
       log,
-      this.logger.child(req.username),
+      this.logger.child(username),
     );
     const now = Date.now();
-    const entry: BotEntry = { name: req.username, manager, log, createdAt: now, lastUsed: now };
+    const entry: BotEntry = { name: username, manager, log, createdAt: now, lastUsed: now, ...(account ? { account: account.alias } : {}) };
     this.bots.set(key, entry);
     manager.connect();
     return entry;
@@ -102,6 +126,11 @@ export class BotRegistry {
   /** Looks a bot up without marking it as used (admin views must not keep bots alive). */
   peek(name: string): BotEntry | undefined {
     return this.bots.get(name.toLowerCase());
+  }
+
+  /** Bots that joined with this pool account. */
+  usingAccount(alias: string): BotEntry[] {
+    return this.list().filter((e) => e.account === alias);
   }
 
   list(): BotEntry[] {

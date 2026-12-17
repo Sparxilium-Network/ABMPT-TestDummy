@@ -18,6 +18,8 @@ export interface AppConfig {
   patches: PatchName[];
   /** Admin channel over SSH (src/admin-ssh.ts); undefined = off. */
   adminSsh?: { host: string; port: number; dir: string };
+  /** Folder of the account pool (src/accounts.ts); undefined = off. */
+  accountsDir?: string;
 }
 
 /** Format version of config.conf this build understands (deploy/setup.sh upgrades older files). */
@@ -58,6 +60,7 @@ export function parseConfig(argv: string[], sources: Sources = {}): AppConfig {
       patches: { type: 'string' },
       'admin-ssh-listen': { type: 'string' },
       'admin-ssh-dir': { type: 'string' },
+      'accounts-dir': { type: 'string' },
     },
     strict: true,
     allowPositionals: false,
@@ -83,7 +86,13 @@ export function parseConfig(argv: string[], sources: Sources = {}): AppConfig {
     logLevel,
     patches: parsePatches(get('patches')),
     ...adminSsh(values['admin-ssh-listen'] ?? env.TESTDUMMY_ADMIN_SSH_LISTEN, values['admin-ssh-dir'] ?? env.TESTDUMMY_ADMIN_SSH_DIR),
+    ...accountsDir(values['accounts-dir'] ?? env.TESTDUMMY_ACCOUNTS_DIR),
   };
+}
+
+/** The account pool is on when a folder is given (deploy/docker-compose.yml sets TESTDUMMY_ACCOUNTS_DIR). */
+function accountsDir(dir: string | undefined): Pick<AppConfig, 'accountsDir'> {
+  return dir ? { accountsDir: dir } : {};
 }
 
 /**

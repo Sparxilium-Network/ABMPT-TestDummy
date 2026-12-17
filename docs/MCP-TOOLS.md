@@ -1,6 +1,6 @@
 # MCP tool reference
 
-> Last modified: 2026-12-13 | Base commit: `c31e1e4`
+> Last modified: 2026-12-17 | Base commit: `3c5feec`
 
 English | [繁體中文](zh-tw/MCP-TOOLS.md)
 
@@ -81,13 +81,14 @@ tagged:  <gold>[Shop] </gold><green>Bought! </green>Balance <yellow><bold>100</b
 
 | Tool | Parameters | Description |
 |---|---|---|
-| `bot-create` | `host`, `username`, `port` (default 25565), `version` (default auto-detect), `timeoutMs` (default 20000) | Creates a bot and connects, returning after it spawns and nearby chunks load (waiting at most 5 more seconds). Returns an error for a duplicate name, when the limit (10 by default) is reached, or when the bot does not come online in time; a bot that never came online is removed right away rather than left retrying in the background. |
+| `bot-create` | `host`, `username`, `port` (default 25565), `version` (default auto-detect), `account`, `timeoutMs` (default 20000) | Creates a bot and connects, returning after it spawns and nearby chunks load (waiting at most 5 more seconds). Without `account` it logs in in offline mode as `username`. With `account` (an alias from `account-list`) it logs in with that Microsoft account, so it can join online-mode servers; the bot is named after the account's in-game name and `username` can be left out. Returns an error for a duplicate name, when the limit (10 by default) is reached, or when the bot does not come online in time; a bot that never came online is removed right away rather than left retrying in the background. |
 | `bot-list` | — | Lists all bots: server, state, creation and last use time, expected removal time, plus the bot limit and idle time settings. |
 | `bot-remove` | `bot` | Makes the bot leave and deletes it and its message log. |
+| `account-list` | — | Lists the pool accounts bots can join with: `alias`, `status` (`ok` is usable; `pending`, `failed`, `needs-login` are not), `name` and `uuid` of the Java profile, `error`, and `usedBy` (bots using the account). Never shows tokens or sign-in codes. Accounts are added and signed in by an admin in the desktop GUI ([ADMIN-SSH.md](ADMIN-SSH.md#account-pool)). |
 
 ## Status
 
-Except `bot-create`, `bot-list` and `bot-remove`, every tool below has the required `bot` parameter, which the tables no longer list.
+Except `bot-create`, `bot-list`, `bot-remove` and `account-list`, every tool below has the required `bot` parameter, which the tables no longer list.
 
 | Tool | Parameters | Description |
 |---|---|---|

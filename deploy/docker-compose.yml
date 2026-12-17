@@ -12,6 +12,9 @@
 #   secrets/token                AI 連線用的 token，由 setup 產生（不進版本控制，uid 10001、chmod 400）
 #   .env                         TESTDUMMY_BIND_IP 與 TESTDUMMY_PORT，由 setup 建立（不進版本控制）
 #
+# 帳號池（正版帳號）的 token 存在具名 volume `accounts`（容器內 /data/accounts），是只有服務使用者
+# （uid 10001）能讀的明文 JSON。帳號只能透過桌面 GUI 的管理通道新增；docker compose down -v 會一併刪除。
+#
 # 常用指令（在這個目錄執行）：
 #   docker compose logs -f
 #   docker compose down
@@ -25,6 +28,9 @@ services:
     volumes:
       - ./config/config.conf:/config/config.conf:ro
       - ./secrets:/run/secrets:ro
+      - accounts:/data/accounts
+    environment:
+      TESTDUMMY_ACCOUNTS_DIR: /data/accounts
     ports:
       # 主機端的位址與埠號用 setup 選（存在 .env），容器內固定是 3400。
       # 預設綁在所有介面，讓區網內其他電腦的 AI 連線；只給本機用時選 127.0.0.1。
@@ -35,3 +41,6 @@ services:
       - host.docker.internal:host-gateway
     mem_limit: 1g
     restart: unless-stopped
+
+volumes:
+  accounts:

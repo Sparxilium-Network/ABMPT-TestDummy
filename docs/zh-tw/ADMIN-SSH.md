@@ -1,6 +1,6 @@
 # 桌面 GUI 用的管理通道（SSH）
 
-> 最後修改：2026-12-17 ｜ 基於 commit：`0603b44`
+> 最後修改：2026-12-17 ｜ 基於 commit：`3c5feec`
 
 [English](../ADMIN-SSH.md) | 繁體中文
 
@@ -51,10 +51,22 @@ ssh -p 3401 -i ~/.ssh/id_ed25519 -s admin@<主機> testdummy-admin
 | `bot-list` | 無 | 和 AI 用的 `bot-list` 相同：`{ maxBots, idleTimeoutMinutes, bots: [...] }`，每個 bot 有 `bot`、`server`、`state`、`lastMessageId`、`lastError`、`lastDisconnectReason`、`createdAt`、`lastUsed`、`removedIfIdleUntil` |
 | `bot-log` | `bot`（名稱，不分大小寫）；`sinceId`（預設 0）；`limit`（1–500，預設 100）；`types`（訊息類型的陣列，見[訊息紀錄](MCP-TOOLS.md#訊息紀錄)）；`format`（`plain` 或 `tagged`） | `sinceId` 之後的訊息紀錄，格式和 `read-chat` 相同，開頭是 `lastId=<n>`。下次把這個 id 當成 `sinceId` 傳入，就只會讀到新訊息 |
 | `bot-remove` | `bot` | 讓 bot 離線並刪除；還在用它的 AI 會收到「No bot named ...」 |
+| `account-list` | 無 | `{ accounts: [...] }`，每個帳號有 `alias`、`status`（`ok`、`pending`、`failed`、`needs-login`）、`name`、`uuid`、`error`、`addedAt`、`lastLoginAt`、`usedBy`（機器人名稱），登入進行中時還有 `login`（欄位和 `account-add` 的結果相同） |
+| `account-add` | `alias`（1–32 個 `a-z 0-9 _ -` 字元，以字母或數字開頭） | 為新帳號開始 Microsoft 裝置代碼登入：`{ alias, userCode, verificationUri, link, expiresAt }`。顯示代碼與連結，在那裡用該帳號登入的人就會把它加進帳號池。之後輪詢 `account-list`，直到狀態變成 `ok` 或 `failed` |
+| `account-login` | `alias` | 讓既有帳號重新登入（`needs-login` 或 `failed` 時）；結果和 `account-add` 相同。新的登入成功前，舊的 token 會保留 |
+| `account-remove` | `alias` | 刪除帳號和它的 token，或取消進行中的登入。正在用它的機器人也會被移除 |
 
 錯誤和 AI 用的工具一樣，以 `isError: true` 的工具結果加上說明回傳。
 
-規劃中（尚未實作，需要另外決定）：正版帳號的帳號池管理。
+## 帳號池
+
+機器人可以用來登入伺服器的 Microsoft 帳號（正版模式）。只有這個通道能新增、登入和移除帳號；AI 只能列出帳號（`account-list`），並在 `bot-create` 用 `account` 選一個，永遠看不到 token 或登入代碼。
+
+- **登入：** `account-add` 向 Microsoft 取得裝置代碼（流程和 client ID 與 minecraft-protocol 相同，透過 [prismarine-auth](https://github.com/PrismarineJS/prismarine-auth)）。使用者開啟 `link` 登入，服務碰不到密碼。代碼大約 15 分鐘後失效，同時最多 3 個登入在等代碼。帳號必須擁有 Minecraft: Java Edition，同一個 Minecraft 帳號不能用兩個別名加入。
+- **token：** prismarine-auth 的 token 快取，以明文 JSON 存在 Docker volume `accounts`（`/data/accounts/tokens/<alias>/`），只有服務使用者能讀（資料夾 700、檔案 600）。`/data/accounts/accounts.json` 只記別名、名稱、UUID 與時間，沒有 token。`docker compose down -v` 會刪掉這個 volume。
+- **機器人：** 機器人用保存的 token 登入，token 會自動更新。token 失效時（大約 90 天沒用，或在 Microsoft 帳號裡撤銷授權），機器人會停止重試而不是要求新的代碼，帳號狀態變成 `needs-login`，直到執行 `account-login`。
+- **一個帳號一個機器人：** 機器人以名稱識別，而帳號的名稱固定，所以同一個帳號的第二個機器人會被拒絕。同一個帳號重複登入時，伺服器本來也會踢掉先登入的那個。
+- 不限制帳號能連哪些伺服器。
 
 ## 開啟或關閉
 
