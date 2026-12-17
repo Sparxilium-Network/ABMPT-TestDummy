@@ -22,4 +22,4 @@
 
 - 還沒有用真的 Microsoft 帳號跑過裝置代碼登入，也還沒有實際用正版帳號讓 bot 進伺服器（需要使用者登入）。
 - token 失效時 bot 停止重連、帳號變成 `needs-login` 的流程只有單元層級的檢查。
-- ABMPT-GUI 的帳號池畫面已完成（ABMPT-GUI 的 feat/account-pool 分支，尚未合併），但那是拿掉別名之前的規格，要跟著改。GUI 那邊用本 repo 的 dist 測過：沒有帳號池時的錯誤（錯誤文字前面有 `Error: `，GUI 用包含比對）、列表、移除；真的登入、重新登入、usedBy 與連帶移除 bot 還沒測。
+- ABMPT-GUI 的帳號池畫面已完成（ABMPT-GUI 的 feat/account-pool 分支，尚未合併），已照拿掉別名後的規格改好（GUI 回報）。新增與重新登入都呼叫 `account-add {}`；`account-remove` 一律送 UUID 或登入 id。GUI 用新格式的假 accounts.json 測過列表和移除。GUI 那邊用本 repo 的 dist 測過：沒有帳號池時的錯誤（錯誤文字前面有 `Error: `，GUI 用包含比對）、列表、移除；真的登入、重新登入、usedBy 與連帶移除 bot 還沒測。
